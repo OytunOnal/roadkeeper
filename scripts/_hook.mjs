@@ -35,9 +35,13 @@ export function hookMessage(hook, words) {
   return `roadkeeper ${hook}: ${words}`;
 }
 
-// Says on stderr, in fixed words, why the hook lets the command pass; 0, the exit code that lets it.
-export function letPass(hook, why) {
-  process.stderr.write(hookMessage(hook, `${why}; let pass`) + "\n");
+// Whose step a hook's unread input is: Roadkeeper's, reached through the README's Feedback address.
+const REPORT_STEP = "if this repeats, report it at https://github.com/OytunOnal/roadkeeper/issues";
+
+// Says on stderr, in fixed words, that the hook could not read its input and lets the call pass: Roadkeeper's step
+// first, then what it found, then the outcome; 0, the exit code that lets it.
+export function letPass(hook, found, outcome = "the command ran unjudged") {
+  process.stderr.write(hookMessage(hook, `${REPORT_STEP}: ${found}; ${outcome}`) + "\n");
   return 0;
 }
 
@@ -46,17 +50,13 @@ export function letPass(hook, why) {
 // for any other tool; said on stderr when the input cannot be read — stdin unreadable or over the cap, not JSON, not
 // the hook's shape, no command string.
 function readShellCall(hook) {
-  const pass = (why) => { letPass(hook, why); return null; };
-  let raw;
-  try { raw = readCapped(); } catch (e) { return pass(`stdin unreadable (${e.code || "error"})`); }
-  if (raw === null) return pass(`input over ${CAP / (1024 * 1024)} MB, not read`);
-  let input;
-  try { input = JSON.parse(raw); } catch { return pass("input is not JSON, not read"); }
-  if (!isJsonObject(input)) return pass("input is not the hook's shape");
+  const pass = (found) => { letPass(hook, found); return null; };
+  const { input, found } = readHookInput();
+  if (found) return pass(found);
   const tool = input.tool_name;
   if (tool !== "Bash" && tool !== "PowerShell") return null;
   const command = input.tool_input && typeof input.tool_input === "object" ? input.tool_input.command : undefined;
-  if (typeof command !== "string") return pass("no command in the input");
+  if (typeof command !== "string") return pass("input holds no command");
   const cwd = typeof input.cwd === "string" && input.cwd ? input.cwd : process.cwd();
   return { tool, command, input, cwd };
 }
@@ -78,13 +78,19 @@ export async function runShellHook(hook, judge, { scopesItself = false } = {}) {
   return 2;
 }
 
-// The hook's JSON from stdin, always an object: input that is unreadable, over the cap, not JSON, or JSON that is not
-// an object, reads as {}.
-export function readInput() {
+// The hook's JSON from stdin: { input }, a JSON object; or { found }, the fixed words saying why it could not be read:
+// stdin unreadable or over the cap, not JSON, or JSON that is not an object.
+export function readHookInput() {
   let raw;
-  try { raw = readCapped(); } catch { return {}; }
-  try { const v = JSON.parse(raw || "{}"); return isJsonObject(v) ? v : {}; } catch { return {}; }
+  try { raw = readCapped(); } catch (e) { return { found: `stdin could not be read (${e.code || "error"})` }; }
+  if (raw === null) return { found: `input is over ${CAP / (1024 * 1024)} MB` };
+  let input;
+  try { input = JSON.parse(raw); } catch { return { found: "input is not JSON" }; }
+  return isJsonObject(input) ? { input } : { found: "input is not the hook's shape" };
 }
+
+// The hook's JSON from stdin, always an object: input that cannot be read (readHookInput), or no input, reads as {}.
+export const readInput = () => readHookInput().input ?? {};
 
 // whether a directory is a git directory, read from the filesystem, never from git's words
 const gitDirHere = (dir) => existsSync(join(dir, "HEAD")) && existsSync(join(dir, "objects")) && existsSync(join(dir, "refs"));

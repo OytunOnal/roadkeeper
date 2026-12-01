@@ -13,11 +13,13 @@
 // the main checkout), 2 refused with nothing done: a usage error, no git repository, a commands file missing or malformed.
 
 import { rootOption } from "./_root-option.mjs";
+import { shownName } from "./_text.mjs";
 import { linkInstall } from "./project-tools/project-tools.mjs";
 
 const { root, rest, refused } = rootOption(process.argv.slice(2));
-if (refused || rest.length > 0) {
-  process.stdout.write("usage: borrow-install.mjs [--root <path>]\n");
+const usageError = refused || (rest.length > 0 && `leave out ${shownName(rest[0])}: borrow-install takes no argument but --root`);
+if (usageError) {
+  process.stdout.write(`borrow-install: ${usageError}\nusage: borrow-install.mjs [--root <path>]\n`);
   process.exit(2);
 }
 process.exitCode = linkInstall(root, (line) => { process.stdout.write(line + "\n"); });

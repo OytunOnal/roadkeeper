@@ -7,6 +7,7 @@ export const FAILURE_KIND = Object.freeze({
   noAnswer: "no-answer",        // a server's error answer, a failed connection, gh's own timeout
   outOfTime: "out-of-time",     // the read stopped waiting: its time spent, or a gh call past the time it was given
   notSignedIn: "not-signed-in", // gh holds no login, or its login was refused
+  notOnGitHub: "not-on-github", // no git remote of the checkout is on a GitHub host gh knows
   ghMissing: "gh-missing",      // no gh to run
   rateLimited: "rate-limited",  // GitHub limiting reads, which passes on its own
   other: "other",               // any other failure

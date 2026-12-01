@@ -19,7 +19,7 @@ export function landingRefusal(place, { remote, home, commits, patterns }) {
     const state = landingState({
       tree: () => { try { return adapters.treeOf(root, commit); } catch { return null; } },
       stamped: (tree) => adapters.stampedRecord(main, tree),
-      near: (tree) => adapters.nearStamp(place, tree, patterns),
+      near: (tree) => adapters.nearStamp(place, tree, patterns).near,
     }, patterns);
     if (state !== "green") return refusalFor(state, adapters.shortHash(commit), place.runGreen);
   }

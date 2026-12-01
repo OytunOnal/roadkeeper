@@ -160,6 +160,14 @@ _Avoid_: description, excerpt, first line
 How far The Road shrinks its Architecture drawing to fit the page: the first step draws it whole; past the last, the drawing is left out and said.
 _Avoid_: fold, level
 
+**Corridor**:
+A candidate line of the Architecture drawing's routing: just outside a box's edge, through its middle, or out from a port on its side to the next box; an arrow or a declared relation runs along corridors, turning where two meet outside every box, never through a box.
+_Avoid_: channel, track, grid
+
+**Lane**:
+A line's own place across a corridor of the Architecture drawing: the runs that overlap along one corridor each take a lane, a fixed spacing apart about the corridor's line, so no two lines lie on one another; a gap between boxes widens to the lanes it carries, and one an earlier pass widened can stay wider.
+_Avoid_: track, slot, offset
+
 ### Structure
 
 **Structured project**:
@@ -257,7 +265,7 @@ The record of a tree that ran green, shared by every worktree of a clone, so nei
 _Avoid_: stamp alone (the structure stamp's word)
 
 **Tested tree**:
-The tree a green runs on: the last commit's with nothing uncommitted, else the one committing all of it would make. Its green stamp is named by it.
+The tree a green runs on: the last commit's with nothing uncommitted, else the one committing all of it would make. Its green stamp is named by it. The newest are kept, so a later comparison can read one never committed.
 _Avoid_: working tree (git's word for the files on disk)
 
 **Suite record**:
@@ -324,7 +332,7 @@ A named piece of a test's script, run in node on a case's data, whose printed re
 _Avoid_: runner (the helper that starts it), snippet, inline script
 
 **Unknown case**:
-A case of a test run that also reported a failure belonging to no file it ran, in a file that failure's text names, or in any file of the run when it names none of the files holding cases; or a case of a file whose own run, alone, reported such a failure: nothing proves its outcome, so it is neither red nor green.
+A case of a test run that also reported a failure belonging to no file it ran, in a file that failure's text names, or in any file of the run when it names none of the files holding cases; or a case of a run that ended in failure, by its exit or its time limit, though every case it reported passed or was skipped; or a case of a file whose own run, alone, reported such a failure: nothing proves its outcome, so it is neither red nor green.
 _Avoid_: crashed case, skipped
 
 **Ceiling**:

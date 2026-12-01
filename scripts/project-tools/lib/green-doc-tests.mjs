@@ -7,10 +7,9 @@
 // list and its test files' text; runs only the doc tests, through test-run.mjs; each through the adapters the entry
 // hands in.
 
-import { plural } from "../../_text.mjs";
+import { plural, shownName } from "../../_text.mjs";
 import { declaresDocTests, isTestsStep } from "./commands-fields.mjs";
 import { readByNothing } from "./read-by-nothing.mjs";
-import { shownName } from "./shown-name.mjs";
 
 // The commands file of the project at `root` and, where a `{tests}` step or `docTests` needs it, its tests' setup
 // (test-run.mjs): { commands, tests }, or { code }, the green's exit code once the line saying why is handed to `say`:
@@ -57,7 +56,7 @@ export function docTestListsPass({ root, commands, named, matches, adapters }, s
   const tests = adapters.worktreeTests({ root, isTest: adapters.testFileMatcher(commands, matches) });
   const scan = adapters.readerScan({ root, tests, changed: listed, byNames: false, readsComments: true });
   for (const line of scan.said) say(`green: ${line}`);
-  say(`green: ${plural(scan.read, "test file")} read for the ${plural(listed.length, "file")} readByNothing lists`);
+  say(`green: ${plural(scan.read, "test file")} read for the ${plural(listed.length, "file")} no step reads`);
   const unlisted = scan.readers.filter((reader) => !named.has(reader.file));
   const declared = declaresDocTests(commands);
   for (const reader of unlisted) {

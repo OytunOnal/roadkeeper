@@ -7,7 +7,7 @@
 // the adapters the entry hands in; a record found that does not read is said, and its suite runs; records that cannot
 // be read at all are said once, and every suite runs.
 
-import { shownName } from "./shown-name.mjs";
+import { shownName } from "../../_text.mjs";
 
 // The suites of `base` that nothing changed between the tree `other` and the base's tree reaches; none when git cannot
 // say. `base`: splitRecordedBase's.

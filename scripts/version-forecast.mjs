@@ -12,7 +12,7 @@
 
 import { rootOption } from "./_root-option.mjs";
 import { readTracker, renameMilestones } from "./_tracker.mjs";
-import { snapshotSource } from "./_tracker-words.mjs";
+import { describeCommandFailure, snapshotSource } from "./_tracker-words.mjs";
 import { forecast, keepsCloseReasons } from "./_version-forecast.mjs";
 import { forecastLines, renameLines } from "./_version-forecast-lines.mjs";
 
@@ -45,12 +45,12 @@ function main() {
   if (refused) fail("--root must name a directory; nothing read");
   const opts = parseArgs(rest);
   const tracker = readTracker(root, opts.offline);
-  if (!tracker.snap) fail(`no tracker read and no snapshot (gh: ${tracker.error || "offline"})`);
-  if (opts.apply && !tracker.live) fail(`--apply renames only from a live read (gh: ${tracker.error || "offline"})`);
+  const failed = tracker.failure ? `${describeCommandFailure(tracker)}; ` : "";
+  if (!tracker.snap) fail(failed ? `${failed}there is no snapshot to read instead` : "run it without --offline: there is no snapshot to read");
+  if (opts.apply && !tracker.live) fail(`${failed || "drop --offline: "}--apply renames only from a live read`);
   if (!tracker.live && !keepsCloseReasons(tracker.snap)) fail("the snapshot keeps no close reasons, so no closed slice would count; read live");
-  if (tracker.error || tracker.fromMainCheckout) {
-    const why = tracker.error ? ` (gh: ${tracker.error})` : "";
-    process.stderr.write(`version-forecast.mjs: read from ${snapshotSource(tracker)} of ${tracker.snap.fetched || "an unknown date"}${why}\n`);
+  if (failed || tracker.fromMainCheckout) {
+    process.stderr.write(`version-forecast.mjs: ${failed}read from ${snapshotSource(tracker)} of ${tracker.snap.fetched || "an unknown date"}\n`);
   }
   const result = forecast(tracker.snap, opts.order);
   if (result.refused) fail(`the order given is not the open milestones' — ${result.refused}`);

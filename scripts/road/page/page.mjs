@@ -53,8 +53,12 @@ function srcLink(base, text) {
   return `<a href="${escapeHtml(base + m[1])}">${escapeHtml(m[1])}</a>${escapeHtml(line.slice(m[1].length))}`;
 }
 
-// What a failed read says, by its kind (describeFailure), as HTML; a kind with no words stops the draw.
-const sayFailure = (kind) => inline(describeFailure(kind, { again: SESSION_START_AGAIN }));
+// What a failed read says, by its kind (describeFailure), as HTML: opening a sentence, or after `lead` when one is
+// given; a kind with no words stops the draw.
+const sayFailure = (kind, lead = "") => {
+  const words = describeFailure(kind, { again: SESSION_START_AGAIN });
+  return inline(lead ? lead + words : words[0].toUpperCase() + words.slice(1));
+};
 
 // the repository the snapshot `s` names, linked to its issues when its address is known; "the tracker" with none
 function nameRepo(s) {
@@ -72,8 +76,9 @@ function trackerLine(read, road) {
   const failed = Boolean(read.failure);
   if (read.live) return `<p class="s">Read from ${repo} on ${when}.</p>`;
   if (s && !failed) return `<p class="s">Drawn offline from the snapshot of ${repo}, ${when}.</p>`;
-  if (s) return `<p class="unread">The tracker could not be read (${sayFailure(read.failure)}); drawn from the snapshot of ${when}.</p>`;
-  return `<p class="unread">The tracker could not be read${failed ? ` (${sayFailure(read.failure)})` : ""}, and there is no snapshot at ${escapeHtml(read.snapshotPath)}: the road is empty.</p>`;
+  if (s) return `<p class="unread">${sayFailure(read.failure)}; shown from the copy of the issues saved on ${when}.</p>`;
+  if (failed) return `<p class="unread">${sayFailure(read.failure, "To fill The Road, ")}; no earlier copy of the issues is saved.</p>`;
+  return `<p class="unread">The issues were not read, and no earlier copy of them is saved, so The Road is empty.</p>`;
 }
 
 function renderRoad(view, sizeStep) {

@@ -10,10 +10,24 @@ const SUMMED_SAID = "each its cases' times summed, a file's load time left out";
 // some a run's own, some its cases' times summed
 const MIXED_SAID = "each its run's seconds when it ran alone, else its cases' times summed, a file's load time left out";
 
-// The total line of the green's `{tests}` step: its cases, its files, whether all passed, and its seconds.
-export const totalLine = ({ cases, files, passes, seconds }) =>
-  `${TESTS_LABEL}: ${plural(cases.length, "case")} in ${plural(files.length, "file")}, all pass: ${passes ? "True" : "False"} ` +
-  `(${seconds.toFixed(1)} s)`;
+// How the `{tests}` step's cases ended, in words: "all passed", else how many of the failed cases (`failed`, each
+// { outcome }, the unknown among them) failed, how many are unknown and how many test files (`noCaseFileCount`) read no
+// case; "no case ran" when there was none to count.
+function sayHowCasesEnded({ cases, failed, noCaseFileCount }) {
+  const unknown = failed.filter((c) => c.outcome === "UNKNOWN").length;
+  const failedOnly = failed.length - unknown;
+  const parts = [failedOnly && `${failedOnly} failed`, unknown && `${unknown} unknown`,
+    noCaseFileCount && `${plural(noCaseFileCount, "file")} read no case`];
+  const said = parts.filter(Boolean).join(", ");
+  if (said) return said;
+  return cases.length ? "all passed" : "no case ran";
+}
+
+// The total line of the green's `{tests}` step: its cases, its files, how they ended (sayHowCasesEnded, `failed` the
+// cases that neither passed nor skipped), and its seconds.
+export const totalLine = ({ cases, files, failed, noCaseFileCount, seconds }) =>
+  `${TESTS_LABEL}: ${plural(cases.length, "case")} in ${plural(files.length, "file")}, ` +
+  `${sayHowCasesEnded({ cases, failed, noCaseFileCount })} (${seconds.toFixed(1)} s)`;
 
 // What the files' seconds (each { file, seconds, summed }) are: each a run's own, each its cases' times summed, or some
 // of each.

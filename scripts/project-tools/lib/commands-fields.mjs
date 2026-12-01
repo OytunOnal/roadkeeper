@@ -1,8 +1,9 @@
 // @level domain
 // Roadkeeper — a project's commands file's fields and what each must be: the first field a parsed file breaks, as a
-// fixed line naming the file (a field of the wrong shape, a required one missing, `docTests` with no `runTests` to run
-// them), and the known fields kept, `readByNothing` defaulted; and the `green` step that runs the project's tests.
-// Fields it does not know are left alone. The stacks a `stack` may name are the caller's.
+// fixed line naming the file and the field, the step that fixes it first (a field of the wrong shape, a required one
+// missing, `docTests` with no `runTests` to run them), and the known fields kept, `readByNothing` defaulted; and the
+// `green` step that runs the project's tests. Fields it does not know are left alone. The stacks a `stack` may name are
+// the caller's.
 
 import { isPathFromRoot } from "./json-shapes.mjs";
 
@@ -44,17 +45,22 @@ const fieldsOf = (stacks) => [
 ];
 const FIELD_NAMES = fieldsOf([]).map(([name]) => name); // the known fields, in their order, whatever the stacks
 
+// The line refusing a commands file with no field `name`, its step first.
+export const missingFieldLine = (name) => `add \`${name}\` to ${COMMANDS_FILE}: it has none`;
+
 // The first field the parsed file, a plain object, breaks, as a refusal line, `stacks` the stacks a `stack` may name;
 // null when none does.
 export function brokenField(parsed, stacks) {
   for (const [name, holds, shape, required] of fieldsOf(stacks)) {
     if (!own(parsed, name)) {
-      if (required) return `${COMMANDS_FILE} has no \`${name}\``;
+      if (required) return missingFieldLine(name);
       continue;
     }
-    if (!holds(parsed[name])) return `${COMMANDS_FILE}'s \`${name}\` is not ${shape}`;
+    if (!holds(parsed[name])) return `set \`${name}\` in ${COMMANDS_FILE} to ${shape}: \`${name}\` holds something else`;
   }
-  if (own(parsed, "docTests") && !own(parsed, "runTests")) return `${COMMANDS_FILE} has \`docTests\` but no \`runTests\``;
+  if (own(parsed, "docTests") && !own(parsed, "runTests")) {
+    return `add \`runTests\` to ${COMMANDS_FILE}, or remove \`docTests\`: it names \`docTests\` with no \`runTests\` to run them`;
+  }
   return null;
 }
 

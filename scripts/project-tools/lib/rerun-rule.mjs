@@ -3,8 +3,7 @@
 // test files failed, each a test file of the tree, none reaching the change; and the line of a rerun that stamped the
 // tree.
 
-import { plural } from "../../_text.mjs";
-import { shownName } from "./shown-name.mjs";
+import { plural, shownName } from "../../_text.mjs";
 
 const NAMES_SHOWN = 10;  // the files a line names, the rest counted: a load-flaky red is a handful
 

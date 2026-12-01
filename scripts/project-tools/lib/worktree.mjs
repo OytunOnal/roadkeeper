@@ -6,12 +6,15 @@
 // there is the worktree's own and is left, but a link to the main checkout's install, removed once the pins differ.
 
 import { lstatSync, readFileSync, renameSync, symlinkSync, unlinkSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, posix, resolve } from "node:path";
 import { isPlainDir, lexists, realPath } from "../../_files.mjs";
 import { findGitPath, mainCheckout } from "../../_git.mjs";
 
 const LOCKFILE = "package-lock.json";  // npm's pins, beside the install folder
 const LOCK_CAP = 64 * 1024 * 1024;     // bytes of a lockfile read: a large project's pins, with room
+
+// The line refusing a folder no worktree holds (worktreeRoot null): every tool needing one says it.
+export const NOT_IN_REPOSITORY = "run this inside a git repository: this folder is in none";
 
 // The root of the worktree holding `dir`, or null outside one.
 export function worktreeRoot(dir) {
@@ -74,12 +77,41 @@ function samePins(root, main, folder) {
   return ours !== null && theirs !== null && ours.equals(theirs);
 }
 
-// The line a tool says when the main checkout's install is not linked into a worktree pinning other packages.
-const unpinnedLine = (folder) =>
-  `${folder} is not linked from the main checkout: this worktree's ${LOCKFILE} differs from the main checkout's; install in this worktree`;
+// The line a tool says when the main checkout's install is not linked into a worktree pinning other packages: this
+// worktree's step first (installStep), then why.
+const unpinnedLine = (folder) => `${installStep(folder, "this worktree")}: this worktree's ${LOCKFILE} differs from the ` +
+  `main checkout's, so ${folder} is not linked from there`;
+
+// The step that lays the install folder `folder` in the checkout `where` names: npm's for a `node_modules` folder, run
+// in the folder holding it; else the folder named.
+function installStep(folder, where) {
+  if (posix.basename(folder) !== "node_modules") return `in ${where}, install the project's packages into ${folder}`;
+  const parent = posix.dirname(folder);
+  return `in ${where}, run \`npm ci\`${parent === "." ? "" : ` in ${parent}/`}`;
+}
+
+// The line saying the step that lays the install folder `folder` in the checkout `where` names (installStep), then
+// what is missing.
+const sayInstallStep = (folder, where) => `${installStep(folder, where)}: it has no ${folder}`;
+
+// The line borrow-install says when the link to the main checkout's install could not be laid: this worktree's step
+// first (installStep), then why.
+const unlinkedLine = (folder) => `${installStep(folder, "this worktree")}: ${folder} could not be linked from the main checkout`;
 
 // The line a tool says when a linked worktree's main checkout holds no install to lend.
-const sayMainHasNone = (folder) => `the main checkout has no ${folder}: install in the main checkout`;
+const sayMainHasNone = (folder) => sayInstallStep(folder, "the main checkout");
+
+// The line a tool says when a main checkout holds no install of its own.
+const sayThisHasNone = (folder) => sayInstallStep(folder, "this checkout");
+
+// The line refusing a run in the worktree at `root` whose install folder `folder` is still missing once worktreeInstall
+// said `said`: that line, or this checkout's step when nothing was said; null when the folder is there, or the checkout
+// pins no packages (no lockfile beside the folder), so it has nothing to install.
+export function findInstallRefusal(root, folder, said) {
+  if (!folder || lexists(join(root, folder))) return null;
+  if (said) return said;
+  return lockBytes(root, folder) ? sayThisHasNone(folder) : null;
+}
 
 // The install folder `folder` (null: none) of the worktree at `root`: { from, said }. `from`, the checkout whose install
 // a run there uses: the root itself, unless it is a linked worktree with none of its own, which gets its main checkout's
@@ -116,10 +148,10 @@ export function borrowInstall(root, folder) {
   const { from, said } = worktreeInstall(root, folder);
   if (said) return { code: 1, line: said };
   const mainHasNone = linked ? !from : !before;
-  if (mainHasNone) return { code: 1, line: sayMainHasNone(folder) };
+  if (mainHasNone) return { code: 1, line: linked ? sayMainHasNone(folder) : sayThisHasNone(folder) };
   if (!linked) return { code: 0, line: `the main checkout uses its own ${folder}` };
   if (from === root) return { code: 0, line: `${folder} is this worktree's own` };
   if (before) return { code: 0, line: `${folder} already linked from the main checkout` };
-  if (!lexists(path)) return { code: 1, line: `${folder} could not be linked from the main checkout; install in this worktree` };
+  if (!lexists(path)) return { code: 1, line: unlinkedLine(folder) };
   return { code: 0, line: `${folder} linked from the main checkout` };
 }

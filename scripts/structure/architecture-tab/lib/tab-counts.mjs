@@ -7,7 +7,7 @@
 // call (architecture-tab.mjs, ORIGINALS).
 
 import { reviewPointKind, reviewPointOrder } from "../../lib/review-points.mjs";
-import { drawsRed, MARK, outwardFirst } from "./tab-data.mjs";
+import { compareOutwardFirst, drawsRed, MARK } from "./tab-data.mjs";
 
 // earliestReviewPoints: the points held so far ({ day, version }, or null for none) with `p` added: the earliest of each
 // kind, kept apart.
@@ -270,7 +270,7 @@ export function drawingView(D, id) {
   var steps = v == null ? null : importSteps(children, agg.pairs);
   var boxes = children.map(function (c) { return boxOf(D, c, { agg: agg, steps: steps }); });
   boxes.sort(function (a, b) { return a.sub - b.sub || nodeOrder(T.N[a.id], T.N[b.id]); });
-  agg.pairs.forEach(function (p) { p.edges.sort(outwardFirst); });
+  agg.pairs.forEach(function (p) { p.edges.sort(compareOutwardFirst); });
   return { boxes: boxes, arrows: agg.pairs, inside: agg.inside, outs: agg.outs, totals: viewTotals(agg), hidden: Math.max(0, all.length - MAXCARDS) };
 }
 // drawingTotals: the top view's totals (viewTotals) from the view's data `V`, with `earliest`, the earliest review
@@ -292,6 +292,6 @@ export function drawingNode(D, id) {
   return {
     deps: Object.keys(deps).map(function (t) { var o = deps[t]; return { t: t, n: o.n, out: o.out, exc: o.exc, earliest: o.earliest, mark: tallyMark(o) }; }).sort(mostFirst),
     users: Object.keys(users).map(function (t) { return { t: t, n: users[t] }; }).sort(mostFirst),
-    hidden: d.hidden.sort(outwardFirst), edgesIn: d.edgesIn, edgesOut: d.edgesOut,
+    hidden: d.hidden.sort(compareOutwardFirst), edgesIn: d.edgesIn, edgesOut: d.edgesOut,
   };
 }

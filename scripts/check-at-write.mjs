@@ -8,17 +8,21 @@
 // the input's `cwd`, else the hook's own, its linked worktrees included; a stranger's repository, cloned into the
 // project or elsewhere, never has its `lintFile` run. Refuses (exit 2, stderr) with the lines the project tools build,
 // in the order and words scripts/project-tools/written-file-lint/written-file-lint.mjs's header says; the hook only says
-// them. Lets pass, saying nothing, what they do not refuse. Input naming no file lets pass, said on stderr.
+// them. Lets pass, saying nothing, what they do not refuse. Input it cannot read, or naming no file, lets pass, said on
+// stderr.
 
 import { resolve } from "node:path";
-import { letPass, readInput } from "./_hook.mjs";
+import { letPass, readHookInput } from "./_hook.mjs";
 import { CHECK_AT_WRITE_HOOK, writtenFileRefusal } from "./project-tools/project-tools.mjs";
+
+const UNCHECKED = "the file was written unchecked"; // the outcome of input the hook cannot read
 
 // Says the project tools' refusal of the file the input names, each line as they built it (writtenFileRefusal).
 async function main() {
-  const input = readInput();
+  const { input, found } = readHookInput();
+  if (found) return letPass(CHECK_AT_WRITE_HOOK, found, UNCHECKED);
   const path = input.tool_input?.file_path;
-  if (typeof path !== "string" || !path) return letPass(CHECK_AT_WRITE_HOOK,"no file_path in the input");
+  if (typeof path !== "string" || !path) return letPass(CHECK_AT_WRITE_HOOK, "input names no file_path", UNCHECKED);
   const cwd = typeof input.cwd === "string" && input.cwd ? input.cwd : process.cwd();
   const project = process.env.CLAUDE_PROJECT_DIR || cwd; // Claude Code's project folder, which every hook gets
   const refusal = await writtenFileRefusal(resolve(cwd, path), project);

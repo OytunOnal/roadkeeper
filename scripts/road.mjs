@@ -8,7 +8,8 @@
 // Reads, from that tree: the tracker (scripts/_tracker.mjs, which writes the snapshot
 // docs/roadkeeper/issues.json); The Road's module (scripts/road/) reads the rest. With --offline, or when `gh` fails, the
 // last snapshot is drawn and its date said, in a linked worktree with none its main checkout's, which the line says;
-// with no snapshot either, the page says so and still draws the Architecture tab.
+// with no snapshot either, the page says so and still draws the Architecture tab. A failed read is said first, on
+// stderr, in the shared tracker words, gh's own line after them.
 // Writes: docs/roadkeeper/road.html, or the path given to --out, resolved against the tree, whole; a newer read on disk:
 // nothing written, said.
 
@@ -17,7 +18,7 @@ import { todayLocal } from "./_clock.mjs";
 import { insideRoot, replaceFile } from "./_files.mjs";
 import { rootOption } from "./_root-option.mjs";
 import { SNAPSHOT, newerReadOnDisk, readTracker } from "./_tracker.mjs";
-import { snapshotSource } from "./_tracker-words.mjs";
+import { describeCommandFailure, snapshotSource } from "./_tracker-words.mjs";
 import { roadPage } from "./road/road.mjs";
 
 const fail = (line) => { process.stderr.write(line + "\n"); process.exit(1); };
@@ -51,6 +52,7 @@ function main() {
   const out = opts.out ? resolve(root, opts.out) : join(root, "docs", "roadkeeper", "road.html");
   if (!insideRoot(root, out)) fail(`road.mjs: --out must name a real path inside ${root}, with no link on the way and not under .git — no page written.`);
   const tracker = readTracker(root, opts.offline);
+  if (tracker.failure) process.stderr.write(`road.mjs: ${describeCommandFailure(tracker)}\n`);
   const snap = tracker.snap;
   const drawn = roadPage(root, { ...tracker, snapshotPath: SNAPSHOT }, { today: todayLocal(), linkBase: linkBaseOf(root, out, snap) });
   if (drawn.refused) fail(`road.mjs: ${drawn.refused}`);
@@ -68,12 +70,10 @@ function main() {
   process.stdout.write(`${out} — ${(bytes / 1024).toFixed(0)} KB, drawn from ${describeDrawnSource(tracker)}\n`);
 }
 
-// What the page was drawn from: the tracker, its snapshot with gh's error if any, or nothing
+// What the page was drawn from: the tracker, its snapshot, or nothing; a failed read is said on a line of its own
 function describeDrawnSource(tracker) {
   if (tracker.live) return "the tracker";
-  if (!tracker.snap) return `nothing (gh: ${tracker.error || "offline"})`;
-  const ghError = tracker.error ? ` (gh: ${tracker.error})` : "";
-  return `${snapshotSource(tracker)}${ghError}`;
+  return tracker.snap ? snapshotSource(tracker) : "nothing";
 }
 
 main();

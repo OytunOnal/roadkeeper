@@ -26,6 +26,12 @@ export const cutAt = (s, n) => {
 // A stranger's text made printable on one line: control, format and separator characters as `?`.
 export const controlsReplaced = (s) => String(s == null ? "" : s).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?");
 
+const NAME_SHOWN = 200; // characters of a refused name or an outside program's line shown
+
+// A name from the command line, or an outside program's line, as a message shows it: its controls replaced, cut at
+// NAME_SHOWN.
+export const shownName = (name) => cutAt(controlsReplaced(name), NAME_SHOWN);
+
 // A text's lines as CommonMark ends them (LF, CR, CRLF); U+2028 and U+2029 are characters inside a line, read as
 // spaces; a leading byte-order mark is not part of line 1.
 const LINE_END = /\r\n|\n|\r/;

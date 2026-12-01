@@ -31,13 +31,16 @@
 // on a tree with no uncommitted change.
 
 import { rootOption } from "./_root-option.mjs";
+import { shownName } from "./_text.mjs";
 import { READER_TESTS_RUN, readerTests } from "./project-tools/project-tools.mjs";
 
 const USAGE = `usage: reader-tests.mjs [--root <path>] [${READER_TESTS_RUN}] [file ...]`; // printed on --help and a usage error
 const say = (line) => { process.stdout.write(line + "\n"); };
 
 const { root, rest, refused } = rootOption(process.argv.slice(2));
-const unknown = rest.some((a) => a.startsWith("-") && a !== READER_TESTS_RUN && a !== "--help");
+const unknown = rest.find((a) => a.startsWith("-") && a !== READER_TESTS_RUN && a !== "--help");
+const usageError = refused
+  || (unknown !== undefined && `leave out ${shownName(unknown)}: reader-tests takes only --root, ${READER_TESTS_RUN}, --help and file names`);
 if (rest.includes("--help")) say(USAGE);
-else if (refused || unknown) { say(USAGE); process.exitCode = 2; }
+else if (usageError) { say(`reader-tests: ${usageError}`); say(USAGE); process.exitCode = 2; }
 else process.exitCode = await readerTests(root, rest, say);

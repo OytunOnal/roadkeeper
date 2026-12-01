@@ -16,10 +16,9 @@
 // file refuses or no tree could be built; 3 when a named file is a test file of neither tree, or no named file is a test
 // file.
 
-import { plural } from "../../_text.mjs";
+import { plural, shownName } from "../../_text.mjs";
 import { changedCases } from "./case-outcomes.mjs";
 import { splitRecordedBase } from "./recorded-base.mjs";
-import { shownName } from "./shown-name.mjs";
 
 const BASE_LABEL = "base"; // the base's lines start with it
 const TODAY_LABEL = "working tree"; // today's lines start with it

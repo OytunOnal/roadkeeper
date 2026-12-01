@@ -18,7 +18,7 @@ import { todayLocal } from "./_clock.mjs";
 import { insideRoot, readPlainFile, replaceFile, recordsDir } from "./_files.mjs";
 import { findProgram, mainCheckout } from "./_git.mjs";
 import { WAITING_LABEL, inFlightWaitingOnYou } from "./_milestones.mjs";
-import { cutAt, isCalendarDate } from "./_text.mjs";
+import { cutAt, isCalendarDate, shownName } from "./_text.mjs";
 import { FAILURE_KIND, isFailureKind } from "./_tracker-failure-kinds.mjs";
 
 export const SNAPSHOT = "docs/roadkeeper/issues.json"; // the last read, in the records folder, for an offline draw
@@ -44,13 +44,15 @@ function gh(args, root, left) {
   });
 }
 
-// the first line `gh` said about its failure, cut
+// the first line `gh` said about its failure, as a stranger's line shows (shownName): its controls replaced, cut
 const ghError = (e) => {
   const said = String((e && (e.stderr || e.message)) || "gh failed").split("\n").map((l) => l.trim()).find(Boolean) || "gh failed";
-  return cutAt(said, 200);
+  return shownName(said);
 };
 
 const GH_AUTH_EXIT = 4; // gh's exit when it holds no login
+// what gh says when no git remote of the checkout is on a GitHub host it knows; its line names `gh auth login` too
+const NOT_ON_GITHUB = /none of the git remotes configured for this repository/;
 // what gh says when it is refused its login, or holds none
 const SIGNED_OUT = /gh auth login|\bHTTP 401\b/;
 // what gh says when no answer came: a server's error answer, or a connection failed or gh's own wait timed out
@@ -63,13 +65,15 @@ const RATE_LIMITED = /\bHTTP 429\b|\brate limit(?:ed)?\b/i;
 const NOT_FOUND = /\bHTTP 404\b/;
 
 // The kind of a failed read (FAILURE_KIND): the kind an incomplete list was thrown with (incomplete); else, from what
-// `gh` threw, not signed in, gh missing (no program to run), out of time (the read stopped waiting: ETIMEDOUT, from its
-// own budget or a call's timeout), rate limited, not found (a 404, only for a read naming one issue, the option
-// `namesIssue`), no answer (a server's error answer, a failed connection, gh's own timeout), or other.
+// `gh` threw, no git remote on GitHub, not signed in, gh missing (no program to run), out of time (the read stopped
+// waiting: ETIMEDOUT, from its own budget or a call's timeout), rate limited, not found (a 404, only for a read naming
+// one issue, the option `namesIssue`), no answer (a server's error answer, a failed connection, gh's own timeout), or
+// other.
 function classifyFailure(error, { namesIssue = false } = {}) {
   const thrown = error || {};
   if (isFailureKind(thrown.kind)) return thrown.kind;
   const said = `${thrown.stderr || ""}\n${thrown.message || ""}`;
+  if (NOT_ON_GITHUB.test(said)) return FAILURE_KIND.notOnGitHub;
   if (thrown.status === GH_AUTH_EXIT || SIGNED_OUT.test(said)) return FAILURE_KIND.notSignedIn;
   if (thrown.code === "ENOENT") return FAILURE_KIND.ghMissing;
   if (thrown.code === "ETIMEDOUT") return FAILURE_KIND.outOfTime;

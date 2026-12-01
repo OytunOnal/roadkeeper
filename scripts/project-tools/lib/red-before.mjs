@@ -14,9 +14,8 @@
 // Exits 0 once the tests ran, whatever their cases said; 2 when the commands file refuses or no tree could be built; 3
 // when a named file is no plain file of the working tree, or no named file is a test file.
 
-import { plural } from "../../_text.mjs";
+import { plural, shownName } from "../../_text.mjs";
 import { helpersReached, testHelpers } from "./reader-rule.mjs";
-import { shownName } from "./shown-name.mjs";
 
 // The test helpers the named test files `tests` reach through the edges `recordedEdges(root)` reads from the
 // worktree's structure.json, helpers of helpers included, as reader-tests reads them, but a file the map gives a level,

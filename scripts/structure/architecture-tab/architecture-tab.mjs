@@ -6,7 +6,7 @@
 //
 // Pure: it takes the structure report, or the view's data (tabData, lib/tab-data.mjs), and returns the HTML, the
 // style and the page's script, embedding every function of the client's one entry (tabDrawing, lib/tab-drawing.mjs), its
-// parts (lib/tab-counts.mjs, lib/tab-words.mjs, lib/tab-panel.mjs, lib/tab-layout.mjs and lib/tab-routes.mjs) and the client (lib/tab-dom.mjs) by its own
+// parts (lib/tab-counts.mjs, lib/tab-words.mjs, lib/tab-panel.mjs, lib/tab-layout.mjs, lib/tab-routes.mjs with its corridors, search and lanes, lib/tab-corridors.mjs, lib/tab-route-search.mjs and lib/tab-lanes.mjs) and the client (lib/tab-dom.mjs) by its own
 // source. Every string in the model is the repository's text: the HTML escapes it, and the client
 // receives it as JSON and writes it with textContent and setAttribute only.
 
@@ -15,22 +15,25 @@ import { plural } from "../../_text.mjs";
 import { countInWords, escapeHtml } from "../../_words.mjs";
 import { moduleCountWords } from "../lib/module-count-words.mjs";
 import { reviewPointKind, reviewPointOrder } from "../lib/review-points.mjs";
+import * as tabCorridorsPart from "./lib/tab-corridors.mjs";
 import * as tabCountsPart from "./lib/tab-counts.mjs";
-import { drawsRed, MARK, outwardFirst, SIZE_STEPS, tabData } from "./lib/tab-data.mjs";
+import { compareOutwardFirst, drawsRed, MARK, SIZE_STEPS, tabData } from "./lib/tab-data.mjs";
 import * as tabDomPart from "./lib/tab-dom.mjs";
 import * as tabDrawingPart from "./lib/tab-drawing.mjs";
+import * as tabLanesPart from "./lib/tab-lanes.mjs";
 import * as tabLayoutPart from "./lib/tab-layout.mjs";
 import * as tabPanelPart from "./lib/tab-panel.mjs";
+import * as tabRouteSearchPart from "./lib/tab-route-search.mjs";
 import * as tabRoutesPart from "./lib/tab-routes.mjs";
 import * as tabWordsPart from "./lib/tab-words.mjs";
 
 // JSON inside a script element: `<` never closes it, and the two line separators never end a JS line
-const jsonInScript = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+const escapeJsonForScript = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 // the table's Entry cell: a module's entry, or each of its several root files in its mark's colour, the ones over the
 // page cap counted, then the exception covering them
-function entryCell(m) {
+function writeEntryCell(m) {
   if (!tabCountsPart.severalRootFiles(m)) return escapeHtml(m.entry || "");
-  const mark = tabCountsPart.markRootFiles(m), exceptionWords = tabPanelPart.exceptionNote(mark, m.rootFilesUntil).trim();
+  const mark = tabCountsPart.markRootFiles(m), exceptionWords = tabPanelPart.writeExceptionNote(mark, m.rootFilesUntil).trim();
   return [...m.rootFiles.map((f) => `<span class="${tabWordsPart.markClass(mark).trim()}">${escapeHtml(f)}</span>`),
     ...(m.rootFilesCut ? [`${m.rootFilesCut} more over the page cap`] : []), ...(exceptionWords ? [escapeHtml(exceptionWords)] : [])].join("<br>");
 }
@@ -56,7 +59,7 @@ function writeRootFilesLede(view) {
 
 // The lede: what the drawing holds, one fact a line. The modules and the red line always show, in words at zero; every
 // other line only when its count is not zero.
-function ledeHtml(view) {
+function writeLedeHtml(view) {
   // every dependency is between the top view's boxes or inside one
   const t = tabCountsPart.drawingTotals(view), out = t.out + t.insideOut, exc = t.exc + t.insideExc, dependencyWords = tabWordsPart.dependencyWords;
   const point = tabWordsPart.reviewPointWords(t.earliest), mixed = (view.mixed || []).length;
@@ -70,10 +73,14 @@ function ledeHtml(view) {
     view.cut.relations ? `${plural(view.cut.relations, "declared relation")} over the page's cap` : "",
     view.unresolved ? `${plural(view.unresolved, "declared relation")} naming no drawn module` : "",
     view.cut.cycles ? `${plural(view.cut.cycles, "cycle")} over the check's cap` : "",
+    view.cut.purityDebt ? `${plural(view.cut.purityDebt, "file")} kept as purity debt over the page's cap` : "",
   ].filter(Boolean);
+  // each file the check keeps as purity debt, beside the outward line: the rule it breaks in plain words
+  const purityDebt = view.purityDebt.map(([file, n]) => `${file}: ${plural(n, "use")} of the disk, clock, network or process in an inner level, kept as debt until fixed`);
   const lines = [
     countInWords(view.modules.length, "No modules", "module") + (view.loose.length ? `, and ${plural(view.loose.length, "file")} outside any module` : ""),
     out ? `${plural(out, "dependency on an outer level", "dependencies on an outer level")}, drawn red` : "No dependencies on an outer level",
+    ...purityDebt,
     exc ? `${dependencyWords(exc)} covered by an exception, drawn orange${point ? `; the first review point is ${point}` : ""}` : "",
     mixed ? `${plural(mixed, "file")} on several levels (drawn red, or orange when an exception covers them)` : "",
     ...writeRootFilesLede(view),
@@ -108,24 +115,24 @@ const KEY = [
 ];
 // The key, a group of the page's (tabs-client.mjs, restoreGroup): drawn open, it opens on a first visit; a click on its
 // line closes it, and the browser keeps that choice as it keeps the page's other groups'.
-const keyHtml = () => `<details class="group sv-key" id="marks-key" open><summary><span class="t">What the marks mean</span></summary><ul>${KEY.map((parts) => `<li>${parts.map(([mark, says]) => `<strong>${escapeHtml(mark)}</strong>${escapeHtml(says)}`).join("")}</li>`).join("")}</ul></details>`;
+const writeKeyHtml = () => `<details class="group sv-key" id="marks-key" open><summary><span class="t">What the marks mean</span></summary><ul>${KEY.map((parts) => `<li>${parts.map(([mark, says]) => `<strong>${escapeHtml(mark)}</strong>${escapeHtml(says)}`).join("")}</li>`).join("")}</ul></details>`;
 
 // The section: the lede, the structure's files the page could not read (`unread`, each { where, what }), the key, the
 // drawing with its detail beside it, and the modules as a table in the page's scroll box. `sources` is the line naming
 // the structure files; `src` is the relative path from the page to the repository root, for the detail column's links.
-function structureHtml(view, unread, { sources, src = "" }) {
+function writeStructureHtml(view, unread, { sources, src = "" }) {
   // a module's span, outermost first: its entry's level and every level its files and nested modules hold
-  const levelsOf = (m) => (m.lv.length ? tabWordsPart.levelNames(m.lv, view.rings) : m.level || "no level");
+  const nameLevels = (m) => (m.lv.length ? tabWordsPart.levelNames(m.lv, view.rings) : m.level || "no level");
   const bad = unread.length
     ? `<details class="sv-unread"><summary>${plural(unread.length, "file")} of the structure could not be read</summary><ul>${unread.map((m) => `<li><span class="mono">${escapeHtml(m.where)}</span> — ${escapeHtml(m.what)}</li>`).join("")}</ul></details>`
     : "";
-  const rows = view.modules.map((m) => `<tr><td class="mono">${escapeHtml(m.p)}</td><td>${escapeHtml(levelsOf(m))}</td><td class="mono">${entryCell(m)}</td><td class="num">${drawCountCell(m)}</td></tr>`).join("");
+  const rows = view.modules.map((m) => `<tr><td class="mono">${escapeHtml(m.p)}</td><td>${escapeHtml(nameLevels(m))}</td><td class="mono">${writeEntryCell(m)}</td><td class="num">${drawCountCell(m)}</td></tr>`).join("");
   return [
     `<h2>Levels and modules</h2>`,
     `<p class="s">${sources}</p>`,
-    ledeHtml(view),
+    writeLedeHtml(view),
     bad,
-    keyHtml(),
+    writeKeyHtml(),
     `<div class="sv" id="sv" data-src="${escapeHtml(src)}">`,
     `<div class="sv-bar"><span class="sv-crumb" id="sv-crumb"></span><span class="sv-count" id="sv-count"></span><span class="sv-ctl"><span class="sv-seg" role="group" aria-label="Arrows"><button type="button" data-ar="bad" aria-pressed="true">Violations</button><button type="button" data-ar="all" aria-pressed="false">All arrows</button><button type="button" data-ar="selected" aria-pressed="false">Selected</button></span><button type="button" class="sv-btn" data-z="out" aria-label="Zoom out">−</button><button type="button" class="sv-btn" data-z="in" aria-label="Zoom in">+</button><button type="button" class="sv-btn" data-z="fit">Fit</button></span></div>`,
     // the not-started line: the drawing removes it once drawn, so a page cut before the drawing's script, or a script
@@ -134,7 +141,7 @@ function structureHtml(view, unread, { sources, src = "" }) {
     `<div class="sv-main"><div class="sv-wrap"><div class="sv-stage" id="sv-stage"><p class="sv-not-started" id="sv-not-started">The drawing has not started. If it stays empty, <a href="" onclick="location.reload(); return false">reload the page</a>.</p><svg id="sv-svg" role="group" aria-label="Modules by level"><g id="sv-world"></g></svg></div></div><aside class="sv-side" id="sv-side"></aside></div>`,
     `<div class="sv-tip" id="sv-tip"></div>`,
     `</div>`,
-    `<script type="application/json" id="sv-data">${jsonInScript(view)}</script>`,
+    `<script type="application/json" id="sv-data">${escapeJsonForScript(view)}</script>`,
     `<details class="sv-table"><summary>The modules as a table</summary><div class="scroll"><table><thead><tr><th>Module</th><th>Level</th><th>Entry</th><th>Files and the way in</th></tr></thead><tbody>${rows}</tbody></table></div></details>`,
   ].filter(Boolean).join("\n");
 }
@@ -144,8 +151,8 @@ function structureHtml(view, unread, { sources, src = "" }) {
 // indexes `sizeSteps`, the tab's own SIZE_STEPS when not given; past the last step the section only says the drawing is
 // left out, under the page's `cap`. `linkBase` starts the links to the structure files.
 export function architectureTab(report, { sizeStep, linkBase, cap, sizeSteps = SIZE_STEPS }) {
-  const src = (f) => `<a href="${escapeHtml(linkBase + f)}">${escapeHtml(f)}</a>`;
-  const [rules, graph] = ["docs/roadkeeper/dependency-rules.md", "docs/roadkeeper/structure.json"].map(src);
+  const linkFile = (f) => `<a href="${escapeHtml(linkBase + f)}">${escapeHtml(f)}</a>`;
+  const [rules, graph] = ["docs/roadkeeper/dependency-rules.md", "docs/roadkeeper/structure.json"].map(linkFile);
   const lines = report.atop;
   const atop = lines.length ? `<p class="unread report">${lines.map(escapeHtml).join("<br>")}</p>` : "";
   if (sizeStep >= sizeSteps.length) {
@@ -153,7 +160,7 @@ export function architectureTab(report, { sizeStep, linkBase, cap, sizeSteps = S
     return { atop, html: `<h2>Levels and modules</h2><p class="note">The structure is too large to draw under the page's ${cap / 1024 / 1024} MB cap and is left out${unread}: ${rules} and ${graph} hold it.</p>`, css: "", js: "", leftOut: true };
   }
   const view = tabData(report.model, sizeSteps[sizeStep], report.check);
-  return { atop, html: structureHtml(view, report.unread, { sources: `${rules} · ${graph}`, src: linkBase }), css: STRUCTURE_CSS, js: STRUCTURE_JS, leftOut: false };
+  return { atop, html: writeStructureHtml(view, report.unread, { sources: `${rules} · ${graph}`, src: linkBase }), css: STRUCTURE_CSS, js: STRUCTURE_JS, leftOut: false };
 }
 
 // The drawing's style: it paints from the token file's names, the page's own (scripts/road/tokens.css), which
@@ -263,8 +270,8 @@ const STRUCTURE_CSS = `
 `;
 
 // The originals the parts call, by their source, MARK as JSON; each names only what the page's script also holds.
-const ORIGINALS = [`const MARK = ${JSON.stringify(MARK)};`, ...[plural, countInWords, moduleCountWords, reviewPointKind, reviewPointOrder, drawsRed, outwardFirst].map((f) => f.toString())].join("\n");
+const ORIGINALS = [`const MARK = ${JSON.stringify(MARK)};`, ...[plural, countInWords, moduleCountWords, reviewPointKind, reviewPointOrder, drawsRed, compareOutwardFirst].map((f) => f.toString())].join("\n");
 // The page's script: the originals, then every function of the parts, each by its own source, then the client called
 // once, in one function scope of their own, so no name reaches the page's. Its value is the drawing's one entry,
 // tabDrawing: a suite runs this text and calls it.
-const STRUCTURE_JS = `(function(){\n${ORIGINALS}\n${[tabCountsPart, tabWordsPart, tabPanelPart, tabLayoutPart, tabRoutesPart, tabDrawingPart, tabDomPart].map(functionSources).join("\n")}\ntabDom();\nreturn tabDrawing;\n})();`;
+const STRUCTURE_JS = `(function(){\n${ORIGINALS}\n${[tabCountsPart, tabWordsPart, tabPanelPart, tabLayoutPart, tabCorridorsPart, tabRouteSearchPart, tabLanesPart, tabRoutesPart, tabDrawingPart, tabDomPart].map(functionSources).join("\n")}\ntabDom();\nreturn tabDrawing;\n})();`;

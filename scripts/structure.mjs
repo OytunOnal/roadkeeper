@@ -17,39 +17,41 @@
 //
 // Writes: the tree's docs/roadkeeper/structure.json, and that install's link, nothing in the folder it is run in; runs no
 // program but the PATH's Python 3 on a project holding `.py` files, and asks git for the worktree and its main checkout
-// only when the project holds a JavaScript, TypeScript or Astro file. Exits 2, writing nothing, printing its usage line,
-// on an argument it does not know or a refused --root; exits 1, writing nothing, on a stop, which it prints: --packages
-// naming no folder, the commands file's reader's refusal of a commands file present with no --packages, or the
-// module's. Before its closing line it prints the count of Python imports found in no search place and not in the
-// standard library, when there is any; the count changes no exit code.
+// only when the project holds a JavaScript, TypeScript or Astro file. Exits 2, writing nothing, printing a line naming the
+// value and the step, then its usage line, on an argument it does not know or a refused --root; exits 1, writing
+// nothing, on a stop, which it prints: --packages naming no folder, the commands file's reader's refusal of a commands
+// file present with no --packages, or the module's. Before its closing line it prints the count of Python imports found
+// in no search place and not in the standard library, when there is any; the count changes no exit code.
 
 import { writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { rootOption } from "./_root-option.mjs";
+import { shownName } from "./_text.mjs";
 import { readNamedInstall, worktreeInstall, worktreeRoot } from "./project-tools/project-tools.mjs";
 import { graph, parsers } from "./structure/structure.mjs";
 
 // the --packages option read from the arguments --root leaves: {} with none; { packages }, the folder as typed ("" when
-// it names none); or { unknown } for any other argument
+// it names none); or { unknown }, the first other argument
 function readPackagesOption(args) {
   if (args.length === 0) return {};
-  const isPackagesOption = args[0] === "--packages" && args.length <= 2;
-  return isPackagesOption ? { packages: args[1] ?? "" } : { unknown: true };
+  if (args[0] !== "--packages") return { unknown: args[0] };
+  return args.length <= 2 ? { packages: args[1] ?? "" } : { unknown: args[2] };
 }
 
 const { root, rest, refused } = rootOption(process.argv.slice(2));
 const option = readPackagesOption(rest);
-const isUsageRefused = refused || option.unknown;
-if (isUsageRefused) {
-  process.stdout.write("usage: structure.mjs [--root <path>] [--packages <folder>]\n");
+const usageError = refused
+  || (option.unknown !== undefined && `leave out ${shownName(option.unknown)}: structure takes only --root and --packages`);
+if (usageError) {
+  process.stdout.write(`structure: ${usageError}\nusage: structure.mjs [--root <path>] [--packages <folder>]\n`);
   process.exit(2);
 }
 
-// the folder the packages are loaded from: { dir, given }, --packages's as given, resolved against the project root,
-// else the commands file's (findNamedPackages); or { stop }
+// the folder the packages are loaded from: { dir, given, isTypedPath }, --packages's as given, resolved against the
+// project root, `isTypedPath` true; else the commands file's (findNamedPackages); or { stop }
 function packagesFrom({ packages }) {
   if (packages === undefined) return findNamedPackages();
-  return packages ? { dir: resolve(root, packages), given: packages } : { stop: "--packages names no folder" };
+  return packages ? { dir: resolve(root, packages), given: packages, isTypedPath: true } : { stop: "--packages names no folder" };
 }
 
 // the folder holding the install the commands file names, when its last part is node_modules below the root: { dir,
@@ -78,7 +80,7 @@ function borrowInto(dir) {
 async function run() {
   const from = packagesFrom(option);
   if (from.stop) return from;
-  const read = await graph(root, parsers(from.dir, { given: from.given, borrow: () => borrowInto(from.dir) }).parsers);
+  const read = await graph(root, parsers(from.dir, { given: from.given, isTypedPath: from.isTypedPath, borrow: () => borrowInto(from.dir) }).parsers);
   if (read.stop) return read;
   writeFileSync(join(root, "docs", "roadkeeper", "structure.json"), read.text);
   return read;

@@ -15,6 +15,7 @@
 // `runTests`, no `{files}` in it) or no tree could be built; 3 on a usage error, no named file a test file included.
 
 import { rootOption } from "./_root-option.mjs";
+import { shownName } from "./_text.mjs";
 import { redBefore } from "./project-tools/project-tools.mjs";
 
 const USAGE = "usage: red-before.mjs [--root <path>] <commit> <test file> ..."; // printed on --help and a usage error
@@ -26,7 +27,14 @@ const HELP_LAID_FILES = "The test helpers the named tests reach through structur
   + "file outside the test files' pattern is laid from today and not run.";
 const say = (line) => { process.stdout.write(line + "\n"); };
 
+// the usage error's line in the arguments but --root's, naming what is missing and the step, or null
+function argumentsRefusal(args) {
+  if (args.length === 0) return "name a commit, then a test file: neither is given";
+  return args.length === 1 ? `name a test file after ${shownName(args[0])}: none is given` : null;
+}
+
 const { root, rest, refused } = rootOption(process.argv.slice(2));
+const usageError = refused || argumentsRefusal(rest);
 if (rest.includes("--help")) { say(USAGE); say(HELP_LAID_FILES); }
-else if (refused || rest.length < 2) { say(USAGE); process.exitCode = 3; }
+else if (usageError) { say(`red-before: ${usageError}`); say(USAGE); process.exitCode = 3; }
 else process.exitCode = await redBefore(root, rest, say);

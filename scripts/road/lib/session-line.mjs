@@ -12,7 +12,7 @@ import { SET_ASIDE_WORDS, labelWaiting } from "./waiting-words.mjs";
 const SHOWN = 10; // issue numbers named per count; the rest counted
 
 // the step this line and The Road's page give a failed read that passes on its own
-export const SESSION_START_AGAIN = "the next session start reads it again";
+export const SESSION_START_AGAIN = "wait for the next session start to read the tracker again";
 
 const numbers = (list) => list.slice(0, SHOWN).map((i) => `#${i.number}`).join(", ") + (list.length > SHOWN ? ` and ${list.length - SHOWN} more` : "");
 
@@ -67,12 +67,12 @@ function nameSnapshot({ fetched }, today) {
   return `the snapshot of ${nameDay(day)}, ${age > 0 ? `${plural(age, "day")} old` : "taken today"}`;
 }
 
-// Where the counts come from when the read was not live: the failed read named by its kind, in the words The Road's
-// page says it (describeFailure), then the snapshot standing in, or that with none no issue is counted; "" for a live
-// read.
+// Where the counts come from when the read was not live: the failed read named by its kind, its step first, in the
+// words The Road's page says it (describeFailure), else that the tracker could not be read; then the snapshot standing
+// in, or that with none no issue is counted; "" for a live read.
 function sourceOf({ live, snapshot, failure, today }) {
   if (live) return "";
-  const unread = `the tracker could not be read${failure ? ` (${describeFailure(failure, { again: SESSION_START_AGAIN })})` : ""}`;
+  const unread = failure ? describeFailure(failure, { again: SESSION_START_AGAIN }) : "the tracker could not be read";
   return snapshot ? `${unread}; these counts are from ${nameSnapshot(snapshot, today)}` : `${unread}; there is no snapshot, so no issue is counted`;
 }
 

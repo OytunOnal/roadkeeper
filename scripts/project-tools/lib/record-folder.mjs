@@ -46,16 +46,21 @@ function writtenEntry(folder, name, isEntry) {
   try { const st = lstatSync(join(folder, name)); return isEntry(st) && isOwn(st) ? [st.mtimeMs, name] : null; } catch { return null; }
 }
 
-// The folder's entries writtenEntry takes, [when written, name], newest first, among its first ENTRIES_SCANNED
-// entries; none when the folder cannot be read.
-export function listNewestEntries(folder, isEntry) {
-  const entries = [];
+// The names of the folder's first ENTRIES_SCANNED entries; none when the folder cannot be read.
+export function listEntryNames(folder) {
+  const names = [];
   let dir = null;
   try {
     dir = opendirSync(folder);
-    for (let entry, k = 0; k < ENTRIES_SCANNED && (entry = dir.readSync()); k++) entries.push(writtenEntry(folder, entry.name, isEntry));
+    for (let entry, k = 0; k < ENTRIES_SCANNED && (entry = dir.readSync()); k++) names.push(entry.name);
   } catch { return []; } finally { dir?.closeSync(); }
-  return entries.filter(Boolean).sort((a, b) => b[0] - a[0]);
+  return names;
+}
+
+// The folder's entries writtenEntry takes, [when written, name], newest first, among its first ENTRIES_SCANNED
+// entries (listEntryNames); none when the folder cannot be read.
+export function listNewestEntries(folder, isEntry) {
+  return listEntryNames(folder).map((name) => writtenEntry(folder, name, isEntry)).filter(Boolean).sort((a, b) => b[0] - a[0]);
 }
 
 // Removes every entry of the folder `isEntry` takes but the RECORDS_KEPT newest (listNewestEntries); one another run

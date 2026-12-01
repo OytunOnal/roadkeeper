@@ -3,7 +3,8 @@
 // the test files, as many to a run as the commands file's `filesPerRun`, the runs side by side, each bounded by its
 // files (command-run.mjs, testRunLimit), each run's cases read by
 // the adapter, a crashed file's then made unknown (case-outcomes.mjs); a crashed run's other files each run again alone,
-// to find a crash the run did not write. `{files}`, an argument of its own, becomes the run's files, each its own
+// to find a crash the run did not write. A run that ended in failure though every case it read passed crashed each of
+// its files by that end, said with its last lines. `{files}`, an argument of its own, becomes the run's files, each its own
 // argument; `{out}`, anywhere in an argument, a results file in the caller's folder. A run no case is read from is
 // said, with why and its last lines. The green's `{tests}` step runs every test file of the worktree so, in place, and
 // says only the failed cases, a total line and its slowest test files with their seconds: a run of one file's own, else
@@ -16,17 +17,16 @@ import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathFrom } from "../../_files.mjs";
 import { SLOWEST_MAX, TESTS_LABEL } from "../../_slowest-lines.mjs";
-import { plural } from "../../_text.mjs";
+import { plural, shownName } from "../../_text.mjs";
 import { adapterOf } from "../adapters/adapters.mjs";
 import { crashedFiles, unknownMarked } from "./case-outcomes.mjs";
 import { commandEnv, runCommandWithin, testRunLimit } from "./command-run.mjs";
-import { COMMANDS_FILE } from "./commands-fields.mjs";
+import { COMMANDS_FILE, missingFieldLine } from "./commands-fields.mjs";
 import { readCommands } from "./commands-file.mjs";
 import { workingFile, workingFiles } from "./commit-tree.mjs";
-import { shownName } from "./shown-name.mjs";
 import { tailLines } from "./tail-lines.mjs";
 import { firstRedStep } from "./steps-run.mjs";
-import { worktreeInstall, worktreeRoot } from "./worktree.mjs";
+import { NOT_IN_REPOSITORY, worktreeInstall, worktreeRoot } from "./worktree.mjs";
 
 const FILES = "{files}"; // runTests' argument the test files take the place of
 const OUT = "{out}";     // runTests' text a results file's path takes the place of
@@ -57,11 +57,11 @@ export function testFileMatcher(commands, matches) {
 // line saying why not.
 export function testSetup({ dir, matches, words }) {
   const root = worktreeRoot(dir);
-  if (!root) return { refused: "not in a git repository" };
+  if (!root) return { refused: NOT_IN_REPOSITORY };
   const { commands, refused } = readCommands(root);
   if (refused) return { refused };
-  if (!commands.runTests) return { refused: `${COMMANDS_FILE} has no \`runTests\`` };
-  if (!commands.runTests.includes(FILES)) return { refused: `${COMMANDS_FILE}'s \`runTests\` has no ${FILES} argument` };
+  if (!commands.runTests) return { refused: missingFieldLine("runTests") };
+  if (!commands.runTests.includes(FILES)) return { refused: `add a \`${FILES}\` argument to \`runTests\` in ${COMMANDS_FILE}: \`runTests\` has none` };
   const adapter = adapterOf(commands.stack);
   const { from, said } = worktreeInstall(root, commands.install);
   const [patternsLine, isTest] = [testPatterns(commands).join(" or "), testFileMatcher(commands, matches)];
@@ -134,25 +134,43 @@ async function crashesFoundAlone(run, cases, crashOf) {
   return found;
 }
 
-// One run of runTests over a group of files: a promise of { group, ran, cases }, each case of a crashed file unknown.
-// `run`: { tree, commands, adapter, env, group, out }.
-async function groupCases(run) {
-  const { ran, cases } = await runCases(run, run.group, run.out);
-  const crashOf = await crashesFoundAlone(run, cases, crashedFiles(cases, run.group));
-  return { group: run.group, ran, cases: unknownMarked(cases, crashOf) };
+// The words saying a run ended in failure (`ran.why`: its exit, signal or time limit) though every case it read passed.
+const sayEndedThoughPassed = (ran) => `ended (${ran.why}) though every case it read passed`;
+
+// The crash of a run that ended in failure though every case it read passed or was skipped: each of `files` to the line
+// saying so; empty when the run passed, read no case, or a case of it failed.
+function findExitCrashes(ran, cases, files) {
+  const allPassed = cases.length > 0 && cases.every((c) => NOT_FAILED.has(c.outcome));
+  if (ran.passed || !allPassed) return new Map();
+  return new Map(files.map((f) => [f, `the run ${sayEndedThoughPassed(ran)}`]));
 }
 
-// The lines saying a run read no case: how many files it ran, how it ended and its last lines.
-const emptyRunLines = ({ group, ran }, label) => [
-  `${label}: no case read from the run of ${plural(group.length, "test file")}: ${ran.why || "exit 0"}`, ...tailLines(ran.tail)];
+// One run of runTests over a group of files: a promise of { group, ran, cases, exitCrashed }, each case of a crashed
+// file unknown, `exitCrashed` whether only the run's end crashed them (findExitCrashes). `run`: { tree, commands,
+// adapter, env, group, out }.
+async function groupCases(run) {
+  const { ran, cases } = await runCases(run, run.group, run.out);
+  const exitCrashOf = findExitCrashes(ran, cases, run.group);
+  const crashOf = exitCrashOf.size ? exitCrashOf : await crashesFoundAlone(run, cases, crashedFiles(cases, run.group));
+  return { group: run.group, ran, cases: unknownMarked(cases, crashOf), exitCrashed: exitCrashOf.size > 0 };
+}
+
+// The lines a run says beside its cases: when it read no case, how many files it ran, how it ended and its last lines;
+// when only its end crashed it (findExitCrashes), how it ended and its last lines; else none.
+function listRunEndLines({ group, ran, cases, exitCrashed }, label) {
+  const files = plural(group.length, "test file");
+  if (!cases.length) return [`${label}: no case read from the run of ${files}: ${ran.why || "exit 0"}`, ...tailLines(ran.tail)];
+  if (!exitCrashed) return [];
+  return [`${label}: the run of ${files} ${sayEndedThoughPassed(ran)}; its last lines:`, ...tailLines(ran.tail)];
+}
 
 // `beforeTests`' steps run at the root of a tree, each line handed to `say`, one of its own starting with `label`: a
 // promise. `run`: { tree, commands, words, label }.
 export const runTreeBeforeTests = ({ tree, commands, words, label }, say) =>
   runBeforeTests({ root: tree, commands, words }, (l) => say(l.startsWith(" ") ? l : `${label}: ${l}`));
 
-// The runs of the test files in a tree, each { group, ran, cases }: a promise of them, a run that read no case said.
-// `run` and `say` as treeCases' are.
+// The runs of the test files in a tree, each { group, ran, cases, exitCrashed }: a promise of them, a run that read no
+// case, or whose end alone crashed it, said (listRunEndLines). `run` and `say` as treeCases' are.
 async function treeRuns(run, say) {
   const { tree, commands, adapter, files, results, label, pool = inPool } = run;
   if (!run.beforeTestsRan) await runTreeBeforeTests(run, say);
@@ -161,7 +179,7 @@ async function treeRuns(run, say) {
   const tasks = groups(files, commands.filesPerRun).map((group, k) => () => groupCases(
     { tree, commands, adapter, env, group, out: join(results, `results-${k + 1}`) }));
   const read = await pool(tasks);
-  for (const r of read) if (!r.cases.length) for (const line of emptyRunLines(r, label)) say(line);
+  for (const line of read.flatMap((r) => listRunEndLines(r, label))) say(line);
   return read;
 }
 
@@ -276,8 +294,9 @@ export async function testsStepRun(setup, say, files = worktreeTests(setup)) {
     const cases = runs.flatMap((r) => r.cases);
     const failed = cases.filter((c) => !NOT_FAILED.has(c.outcome));
     for (const line of setup.words.listedByFile(failed)) say(line);
-    const passes = cases.length > 0 && !failed.length && runs.every((r) => r.cases.length);
-    say(setup.words.totalLine({ cases, files, passes, seconds: (Date.now() - started) / 1000 }));
+    const noCaseFileCount = runs.filter((r) => !r.cases.length).flatMap((r) => r.group).length;
+    const passes = cases.length > 0 && !failed.length && !noCaseFileCount;
+    say(setup.words.totalLine({ cases, files, failed, noCaseFileCount, seconds: (Date.now() - started) / 1000 }));
     for (const line of setup.words.slowestLines(findSlowest(runs))) say(line);
     return { passes, failed: failedFiles(files, runs, failed), cases, files };
   } finally {

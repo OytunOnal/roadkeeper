@@ -53,7 +53,7 @@ Changed code is held to these; case conventions stay the project's.
 
 <!-- The case at its seam follows Matt Pocock's tdd skill (tests.md), the guard case before a change Michael Feathers's Working Effectively with Legacy Code; no text is copied. -->
 
-- A case asserts what a caller of its seam meets, through the seam's entry, against a value known apart from the code; one repeating another's behaviour at the same seam, reaching past the entry, or checking an edge off the critical path is a finding.
+- A case asserts what a caller of its seam meets, through the seam's entry, against a value known apart from the code; one repeating another's behaviour at the same seam, reaching past the entry, or checking an edge off the critical path is a finding. A module is not split, nor an entry added, so a test can reach what its entry does not; what no entry reaches is tested through the entry, or deleted.
 - A test waits on an event, never on a sleep. A time limit, a test's or a tool's, is set from the work it bounds: for work that grows with its input, a floor plus an allowance per item; a fixed number of seconds only for work of a fixed size, or under a limit its caller sets (a hook's). A test's comes from the same work at a smaller size in the same run, or the time the work itself is made to take.
 - A fixture standing for a repository file copies that file, never retypes it. A regenerated fixture records why.
 - A test asserts a decision, not content: a check keyed to a substring, a word count or a sentence's shape is a finding unless the contract declares that set and the test names it.

@@ -18,7 +18,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isPlainDir, lexists } from "../../_files.mjs";
 import { GIT_TIMEOUT, git, gitWithin, trackedFiles } from "../../_git.mjs";
 import { callStopped, limitFor } from "../../_time-limit.mjs";
-import { shownName } from "./shown-name.mjs";
+import { shownName } from "../../_text.mjs";
 import { siblingsOf } from "./siblings.mjs";
 import { isLink, linkFolder } from "./worktree.mjs";
 

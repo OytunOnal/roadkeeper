@@ -1,343 +1,199 @@
 // @level presentation
 // Roadkeeper — the Architecture drawing's routes, a part of its one embedded entry (tabDrawing, tab-drawing.mjs): each arrow
 // and declared relation between a view's placed boxes drawn as right-angle lines in the gaps between the boxes, its
-// corners rounded, by a cheapest path on a grid that every box blocks. Where no path is found, or the draw's search
-// steps run out, an arrow is drawn as a curve from box to box, spread where curves share a box's side, and a relation as
-// a straight line (tab-layout.mjs). Pure.
+// corners rounded, by a cheapest path along the corridors between the boxes (tab-corridors.mjs; the search,
+// tab-route-search.mjs), each line on a lane of its own in each corridor (tab-lanes.mjs), the gaps widened where the
+// lanes lack room and the lines routed again. Where no path is found, or the draw's search steps run out, an arrow is
+// drawn as a curve from box to box, spread where curves share a box's side, and a relation as a straight line
+// (tab-layout.mjs). Pure.
 //
-// The page embeds each function here by its own source, in one scope with the entry's and the geometry's.
+// The page embeds each function here by its own source, in one scope with the entry's, the geometry's, the corridors',
+// the search's and the lanes'.
 
-import { arrowCurves, bandSpan, inBand, relationStraight } from "./tab-layout.mjs";
+import { buildCorridors, readNodeX, readNodeY } from "./tab-corridors.mjs";
+import { addExtras, placeRunsInLanes } from "./tab-lanes.mjs";
+import { drawArrowCurves, drawRelationStraight, layOutBoxes } from "./tab-layout.mjs";
+import { encodeState, findCheapestRouteOrNull, makeRouteSearch, readStateNode, readStateWay, takeStretch } from "./tab-route-search.mjs";
 
-// routeRules: the routing's numbers, each in px or in steps of the path's cost.
-export function routeRules() {
+// makeRouteRules: the routing's numbers, each in px, or in the search's steps.
+export function makeRouteRules() {
   return {
-    // a path runs on cell centres this far apart, fine enough that the narrowest gap the layout leaves between two
-    // boxes holds two lines
-    cell: 8,
-    // a box blocks the cells within this much of its edges, so no line touches it
+    // no line runs within this much of a box it does not leave or enter
     margin: 4,
-    // a turn costs six steps more, so a path turns only to save more than that
-    bend: 6,
-    // each line already in a cell costs three steps more, so the lines spread through the gaps
-    share: 3,
+    // the corridors just outside a box run this far from its edges, twice the margin, so a corner rounded there stays
+    // clear of the box
+    clearance: 8,
+    // corridors this close are one, at the first of them: the layout puts many a pixel or two apart, and one line
+    // there keeps the graph small and a path free of jogs; moved by at most this, a corridor stays clear of the margin
+    merge: 2,
+    // a turn costs as much as 40 px of line, so a path turns only to save more than that
+    bend: 40,
+    // each line already on a stretch costs half its length more, so the lines spread through the gaps
+    share: 0.5,
     // an end sits at least this far in from its side's corners, so no line leaves or enters at a corner
     inset: 14,
     // the ends on one box sit at least this far apart where its sides have room
     apart: 16,
-    // a corner rounds over one cell: its curve cuts in by a quarter of that on each axis, 2 px, less than the margin, so
-    // a rounded corner never touches a box
+    // a corner rounds at this radius, or less where a leg is short
     round: 8,
-    // the lanes the grid holds left of the leftmost boxes: lines pass left of them there, and never cross the bands'
-    // names further left
-    leftLanes: 2,
-    // the search steps one draw may take across its lines, counted in steps, never in time, so a drawing always draws
-    // the same lines; the lines past it draw the fallback. A 100-box, 200-arrow drawing routes every line in about 1 s;
-    // the 400-box cap answers in about 1.2 s; Roadkeeper's own drawing takes at most about 125 thousand (its top view)
-    steps: 4000000,
+    // the search steps one draw may take across its lines, a floor plus an allowance per line, counted in steps, never
+    // in time, so a drawing always draws the same lines; the lines past it draw the fallback. Measured unbounded on
+    // Roadkeeper's own top view (75 boxes, 154 lines): 1.37 million steps, about 8.9 thousand a line, at most 44
+    // thousand for one. The allowance, about twice that mean, routes it with room; the floor, about four times its
+    // dearest line, lets a view of a few long lines route them all. A 400-box drawing of 819 lines takes about 280
+    // thousand a line, so most of its lines draw the fallback
+    steps: { floor: 200000, perLine: 20000 },
+    // the lanes in one corridor sit `apart` from one another, as wide as the widest arrow, so no two lines touch; runs
+    // whose ends come within `pad` of one another take lanes apart, so two lines' moved corners never meet; a view is
+    // routed, its gaps widened for its lanes and routed again, up to `passes` times in all. A laning is redone up to
+    // `rounds` times until it settles: on Roadkeeper's own views each pass's last laning settles within 8, and one
+    // that does not keeps its lanes clear of the boxes still. A gap lacking room is asked half the lanes' width again
+    // as `spare`, as the next routing brings more lines to it: the least of 0, 0.5 and 1 measured that leaves no two
+    // lines on one another on those views
+    lane: { apart: 6, pad: 2, passes: 3, rounds: 8, spare: 0.5 },
   };
 }
-// viewRoutes: a view's routes, { layout, paths }, for its `lines` in its layout `L`: `last`, the view's last routes,
-// where they were for the same layout (routedLayout), so a redraw that moves no box, the fonts' when they change no
-// width, routes nothing; else its lines routed (routedLines).
-export function viewRoutes(last, lines, L) {
-  var layout = routedLayout(L);
-  return last && last.layout === layout ? last : { layout: layout, paths: routedLines(lines, L) };
+// routeView: a view's routes, { layoutKey, L, paths }, for its `lines` in its `layout` ({ L, boxes, rows, options }:
+// the layout laid from its boxes, its bands and its spacing by layOutBoxes, and those three): `last`, the view's last
+// routes, where they were for the same layout (describeRoutedLayout), so a redraw that moves no box, the fonts' when
+// they change no width, routes nothing; else its lines routed (routeLines), with the layout widened for their lanes (L).
+export function routeView(last, lines, layout) {
+  var layoutKey = describeRoutedLayout(layout.L);
+  if (last && last.layoutKey === layoutKey) return last;
+  var routed = routeLines(lines, layout);
+  return { layoutKey: layoutKey, L: routed.L, paths: routed.paths };
 }
-// routedLayout: what the routing reads of the layout `L`, as one string: the drawing's size, the bands, and each placed
+// describeRoutedLayout: what the routing reads of the layout `L`, as one string: the drawing's size, the bands, and each placed
 // box's place, size and chip row's end.
-export function routedLayout(L) {
+export function describeRoutedLayout(L) {
   var parts = [L.width, L.height, L.top.join(), L.rowH.join()];
   for (var id in L.P) { var P = L.P[id]; parts.push(id, P.x, P.y, P.w, P.h, P.H, P.b.row.end); }
   return parts.join('\n');
 }
-// routedLines: lines between the placed boxes of the layout `L`, each { from, to, rf, rt, rel }, the boxes and the bands
-// it leaves and enters, and whether it is a declared relation: each one's path, routed around the boxes; where no route
-// is found or the draw's steps ran out, an arrow's curve from box to box, spread where curves share a box's side
-// (arrowCurves), a relation's straight line (relationStraight); null where a box is not placed. All are routed
-// together, once a draw, in order: each line pays for the cells the earlier ones take, and the ends on one box keep
-// apart.
-export function routedLines(lines, L) {
-  var grid = routeGrid(L, routeRules()), paths = [], unrouted = [];
-  lines.forEach(function (line, k) {
-    var placed = L.P[line.from] && L.P[line.to], corners = placed ? routedLine(grid, line) : null;
-    paths.push(corners ? roundedPath(corners, grid.rules.round) : null);
-    if (placed && !corners) unrouted.push(k);
-  });
-  var arrows = unrouted.filter(function (k) { return !lines[k].rel; }), curves = arrowCurves(arrows.map(function (k) { return lines[k]; }), L);
+// routeLines: lines between the placed boxes of the layout `layout.L` (routeView), each { from, to, rf, rt, rel }, the
+// boxes and the bands it leaves and enters, and whether it is a declared relation, routed with a lane each (routePass);
+// where its lanes lacked room, the layout widened for them and the lines routed again on it, up to the rules' passes in
+// all. Returns the layout routed last (L) and each line's path on it (paths): its runs' corners, each run at its lane,
+// rounded; where no route is found or the draw's steps ran out, an arrow's curve from box to box, spread where curves
+// share a box's side (drawArrowCurves), a relation's straight line (drawRelationStraight); null where a box is not placed.
+export function routeLines(lines, layout) {
+  var rules = makeRouteRules(), L = layout.L, extra = null, pass = routePass(lines, L);
+  for (var n = 1; n < rules.lane.passes && pass.laned.short; n++) {
+    extra = extra ? addExtras(extra, pass.laned.extra) : pass.laned.extra;
+    L = layOutBoxes(layout.boxes, layout.rows, widenOptions(layout.options, extra)); pass = routePass(lines, L);
+  }
+  var paths = pass.lineRuns.map(function (runs, k) { return runs ? drawRoundedPath(placeCorners(runs, pass.laned.at[k]), rules.round) : null; });
+  var unrouted = lines.map(function (line, k) { return k; }).filter(function (k) { return !pass.lineRuns[k] && L.P[lines[k].from] && L.P[lines[k].to]; });
+  var arrows = unrouted.filter(function (k) { return !lines[k].rel; }), curves = drawArrowCurves(arrows.map(function (k) { return lines[k]; }), L);
   arrows.forEach(function (k, n) { paths[k] = curves[n]; });
-  unrouted.forEach(function (k) { if (lines[k].rel) paths[k] = relationStraight(lines[k], L); });
-  return paths;
+  unrouted.forEach(function (k) { if (lines[k].rel) paths[k] = drawRelationStraight(lines[k], L); });
+  return { L: L, paths: paths };
 }
-// routeGrid: the grid lines are routed on, over the layout `L` by the `rules`: W by H cells from x0, its first cell's
-// centre `rules.leftLanes` cells left of the boxes (L.left); whether a box blocks each cell (blocked); how many lines
-// take each cell (used); each box's blocked cells, a range (range: the cells [i0, i1, j0, j1]); the ports each box's
-// ends take (taken); the search every line reuses, each state's cost and previous state, its heap and the states it
-// wrote, each cell's goal way and the range of its goal ports (aim); and the draw's search steps left (stepsLeft). It reaches past the drawing's right edge as far as a gap
-// between two columns (L.gx), so the lines around the rightmost boxes spread there as between two columns; and past its
-// bottom as far as a band's padding (L.pad), so under the lowest boxes, with the band's own padding, they have the room
-// between two bands' boxes.
-export function routeGrid(L, rules) {
-  var x0 = L.left - (rules.leftLanes + 0.5) * rules.cell, W = Math.ceil((L.width + L.gx - x0) / rules.cell), H = Math.ceil((L.height + L.pad) / rules.cell);
-  var grid = { L: L, rules: rules, x0: x0, W: W, H: H, blocked: new Uint8Array(W * H), used: new Uint16Array(W * H), range: Object.create(null), taken: Object.create(null), stepsLeft: rules.steps };
-  grid.search = { cost: new Float64Array(W * H * 4).fill(Infinity), unreached: Infinity, prev: new Int32Array(W * H * 4).fill(-1), heap: [], touched: [], goal: new Int8Array(W * H).fill(-1), aim: null };
-  Object.keys(L.P).forEach(function (id) { blockBox(grid, id); });
-  return grid;
+// widenOptions: the layout's spacing `options` (chooseLayoutOptions) with the gaps `extra` widens (layOutBoxes).
+export function widenOptions(options, extra) {
+  return Object.assign(Object.create(null), options, { extra: extra });
 }
-// blockBox: the cells within the margin of box `id` blocked on the grid.
-export function blockBox(grid, id) {
-  var P = grid.L.P[id], r = grid.rules, half = r.cell / 2;
-  var i0 = Math.max(0, Math.ceil((P.x - r.margin - grid.x0 - half) / r.cell)), i1 = Math.min(grid.W - 1, Math.floor((P.x + P.w + r.margin - grid.x0 - half) / r.cell));
-  var j0 = Math.max(0, Math.ceil((P.y - r.margin - half) / r.cell)), j1 = Math.min(grid.H - 1, Math.floor((P.y + P.H + r.margin - half) / r.cell));
-  grid.range[id] = [i0, i1, j0, j1];
-  for (var i = i0; i <= i1; i++) for (var j = j0; j <= j1; j++) grid.blocked[cellAt(grid, i, j)] = 1;
+// routePass: the lines routed on the layout `L` and laned: each line's runs, routed along the corridors (routeLineOrNull),
+// null where no route is found, a box is not placed or the draw's steps ran out (lineRuns); and the runs laned
+// (placeRunsInLanes). All are routed together, in order, within the rules' steps for as many lines: each line pays for the
+// stretches the earlier ones take, and the ends on one box keep apart.
+export function routePass(lines, L) {
+  var rules = makeRouteRules(), corridors = buildCorridors(L, countLineEnds(lines, L), rules);
+  corridors.search = makeRouteSearch(corridors, rules.steps.floor + rules.steps.perLine * lines.length); corridors.taken = Object.create(null);
+  var lineRuns = lines.map(function (line) { return L.P[line.from] && L.P[line.to] ? routeLineOrNull(corridors, line) : null; });
+  return { lineRuns: lineRuns, laned: placeRunsInLanes(lineRuns, L, rules) };
 }
-// cellAt: cell i, j's index on the grid, row by row.
-export function cellAt(grid, i, j) {
-  return j * grid.W + i;
+// makeEndKey: the key of an end on box `id` in band `band` of the layout `L`: a one-band box's ends share one key, a
+// spanning box's are keyed by their band.
+export function makeEndKey(L, id, band) {
+  var b = L.P[id].b;
+  return id + '\n' + (b.spans ? band : b.top);
 }
-// cellColumn, cellRow: the i and the j of the cell at index `c`.
-export function cellColumn(grid, c) {
-  return c % grid.W;
+// countLineEnds: the ends the `lines` between placed boxes of the layout `L` take, by their key (makeEndKey), each { id, band,
+// count }: its box, its band and how many ends sit there.
+export function countLineEnds(lines, L) {
+  var ends = Object.create(null);
+  function add(id, band) { var k = makeEndKey(L, id, band); if (!ends[k]) ends[k] = { id: id, band: band, count: 0 }; ends[k].count++; }
+  lines.forEach(function (line) { if (L.P[line.from] && L.P[line.to]) { add(line.from, line.rf); add(line.to, line.rt); } });
+  return ends;
 }
-export function cellRow(grid, c) {
-  return (c - c % grid.W) / grid.W;
+// pickEndPorts: the ports an end may take on box `id` in band `band` on the `corridors`: those of its key no earlier
+// line took on the box, else any.
+export function pickEndPorts(corridors, id, band) {
+  var all = corridors.ports[makeEndKey(corridors.L, id, band)] || [], taken = corridors.taken[id] || [];
+  var free = all.filter(function (p) { return !taken.some(function (t) { return t.node === p.node && t.way === p.way; }); });
+  return free.length ? free : all;
 }
-// stateOf: a search state, one number: the cell at index `c` and the way the path entered it (0 right, 1 left, 2 down,
-// 3 up).
-export function stateOf(c, way) {
-  return c * 4 + way;
-}
-// stateCell, stateWay: a state's cell index and its way, read back.
-export function stateCell(s) {
-  return s >> 2;
-}
-export function stateWay(s) {
-  return s & 3;
-}
-// cellX, cellY: a cell's centre.
-export function cellX(grid, i) {
-  return grid.x0 + i * grid.rules.cell + grid.rules.cell / 2;
-}
-export function cellY(grid, j) {
-  return j * grid.rules.cell + grid.rules.cell / 2;
-}
-// routedLine: line `line` routed on the grid, its path found (linePath) and kept there (pathKept): its corners, from its
-// end on box `from` to its end on box `to`, each end on its box's side. Null where no path is found.
-export function routedLine(grid, line) {
-  var path = linePath(grid, line);
-  if (!path) return null;
-  pathKept(grid, line, path);
-  var points = [endPoint(grid, line.from, path.first)];
-  path.states.forEach(function (s) { var c = stateCell(s); points.push([cellX(grid, cellColumn(grid, c)), cellY(grid, cellRow(grid, c))]); });
-  points.push(endPoint(grid, line.to, path.last));
-  return cornersOf(points);
-}
-// linePath: the cheapest path for line `line` between the ports its two ends may take (cheapestPath): its states, the
-// port it leaves at (first) and the one it enters at (last); null where none is found.
-export function linePath(grid, line) {
-  var src = endPorts(grid, { id: line.from, band: line.rf }), dst = endPorts(grid, { id: line.to, band: line.rt });
-  var states = cheapestPath(grid, src, dst);
+// routeLineOrNull: line `line` routed on the `corridors`, its path found (findCheapestRouteOrNull) and kept there
+// (keepRoute): its runs (splitIntoRuns), from its end on box `from` to its end on box `to`, each end on its box's
+// side. Null where no path is found.
+export function routeLineOrNull(corridors, line) {
+  var starts = pickEndPorts(corridors, line.from, line.rf), goals = pickEndPorts(corridors, line.to, line.rt), states = findCheapestRouteOrNull(corridors, starts, goals);
   if (!states) return null;
   var head = states[0], tail = states[states.length - 1];
-  return {
-    states: states,
-    first: src.filter(function (p) { return stateOf(cellAt(grid, p[0], p[1]), p[2]) === head; })[0],
-    last: dst.filter(function (p) { return stateOf(cellAt(grid, p[0], p[1]), p[2] ^ 1) === tail; })[0],
-  };
+  var first = starts.filter(function (p) { return encodeState(p.node, p.way) === head; })[0], last = goals.filter(function (p) { return encodeState(p.node, p.way ^ 1) === tail; })[0];
+  keepRoute(corridors, line, { states: states, first: first, last: last });
+  var nodes = [];
+  // a turn into the end's box at its port's node (turnIntoPort) holds the node twice: it is one point
+  states.forEach(function (state, k) { var node = readStateNode(state); if (!k || node !== readStateNode(states[k - 1])) nodes.push([readNodeX(corridors, node), readNodeY(corridors, node)]); });
+  return splitIntoRuns({ start: findEndPoint(corridors, line.from, first), nodes: nodes, end: findEndPoint(corridors, line.to, last) });
 }
-// pathKept: line `line`'s path (linePath) kept on the grid: each cell it takes counted (used), its two ports kept on
-// their boxes (taken), so the lines routed after it pay for its cells and keep their ends apart from its.
-export function pathKept(grid, line, path) {
-  path.states.forEach(function (s) { grid.used[stateCell(s)]++; });
-  (grid.taken[line.from] = grid.taken[line.from] || []).push(path.first);
-  (grid.taken[line.to] = grid.taken[line.to] || []).push(path.last);
-}
-// endPorts: the ports an end may take on box `end.id` in band `end.band`, each [i, j, way out of the box: 0 right, 1
-// left, 2 down, 3 up]: apart from the box's ends taken where its sides have room, else any.
-export function endPorts(grid, end) {
-  var apart = portCells(grid, end, grid.rules.apart);
-  return apart.length ? apart : portCells(grid, end, 0);
-}
-// portCells: the cells just outside box `end.id`'s blocked cells, on the sides its band allows (sidesOf), each along
-// its side at least the inset in from the side's corners, free with a free cell beyond (portFree), and at least `gap`
-// from the box's ends taken (portApart).
-export function portCells(grid, end, gap) {
-  var r = grid.range[end.id], sides = sidesOf(grid, grid.L.P[end.id], end.band), taken = grid.taken[end.id] || [], cells = gap / grid.rules.cell, out = [];
-  function add(i, j, way) { var port = [i, j, way]; if (portFree(grid, port) && portApart(port, taken, cells)) out.push(port); }
-  function x(i) { return cellX(grid, i); }
-  function y(j) { return cellY(grid, j); }
-  alongSide(sides.rows, y, function (j) { add(r[1] + 1, j, 0); add(r[0] - 1, j, 1); });
-  if (sides.top) alongSide(sides.cols, x, function (i) { add(i, r[2] - 1, 3); });
-  if (sides.bottom) alongSide(sides.under, x, function (i) { add(i, r[3] + 1, 2); });
-  return out;
-}
-// sidesOf: where an end on the placed box `P` may sit, on its card (h), never beside or under the chip row hanging
-// below a one-band card: along its left and right sides (rows), along its top (cols) and along its bottom right of the
-// chip row (under), each as alongSide reads it (insetSide); and whether its top and its bottom take ends — its bottom
-// only with room right of the chips. A box spanning bands takes an end only within band `band`: its sides there, its
-// top only in its first band and its bottom only in its last.
-export function sidesOf(grid, P, band) {
-  var b = P.b, r = grid.range[b.id], half = grid.rules.cell / 2, inset = grid.rules.inset, chips = b.spans ? 0 : b.row.end;
-  var rows = { lo: r[2], hi: r[3], from: P.y, to: P.y + P.h }, under = { lo: r[0], hi: r[1], from: P.x + chips, to: P.x + P.w };
-  var top = true, bottom = under.to - under.from >= 2 * inset + grid.rules.cell;
-  if (b.spans && grid.L.top[band] != null) {
-    var edges = bandSpan(grid.L, band, 0), part = inBand(P.y, P.y + P.h, edges);
-    rows = { lo: Math.max(r[2], Math.ceil((edges[0] - half) / grid.rules.cell)), hi: Math.min(r[3], Math.floor((edges[1] - half) / grid.rules.cell)), from: part[0], to: part[1] };
-    top = band === b.top; bottom = band === b.bot;
+// splitIntoRuns: a routed path as its runs (tab-lanes.mjs), from its points (`path`: its end on its first box, start; the
+// corridors' nodes it passes, nodes; its end on its last box, end): the stub from its start to its first node, the runs
+// between its nodes where it turns, and the stub from its last node to its end; where a stub runs on along the run
+// beside it, a run of no length across them at their node, so a lane moving the one steps across there.
+export function splitIntoRuns(path) {
+  var nodes = path.nodes, runs = [makeRun(path.start, nodes[0], false)];
+  for (var k = 1, from = 0; k < nodes.length; k++) {
+    var turns = k + 1 < nodes.length && (nodes[k + 1][1] === nodes[k][1]) !== (nodes[k][1] === nodes[k - 1][1]);
+    if (k + 1 === nodes.length || turns) { runs.push(makeRun(nodes[from], nodes[k], true)); from = k; }
   }
-  return { rows: insetSide(rows, inset), cols: insetSide({ lo: r[0], hi: r[1], from: P.x, to: P.x + P.w }, inset), under: insetSide(under, inset), top: top, bottom: bottom };
+  runs.push(makeRun(nodes[nodes.length - 1], path.end, false));
+  return runs.reduce(function (out, run) {
+    var before = out[out.length - 1];
+    if (before && before.h === run.h) out.push({ h: !run.h, at: run.from, from: run.at, to: run.at, laned: true });
+    out.push(run);
+    return out;
+  }, []);
 }
-// insetSide: a side, its cells `side.lo` to `side.hi` along its corners `side.from` and `side.to`, as alongSide reads it:
-// its cells, the span an end may sit in, `inset` in from the corners (from, to), and the side's middle (mid).
-export function insetSide(side, inset) {
-  return { lo: side.lo, hi: side.hi, from: side.from + inset, to: side.to - inset, mid: (side.from + side.to) / 2 };
+// makeRun: the run from point `a` to point `b` on one corridor, laned or not (tab-lanes.mjs' runs).
+export function makeRun(a, b, laned) {
+  var h = a[1] === b[1];
+  return h ? { h: true, at: a[1], from: a[0], to: b[0], laned: laned } : { h: false, at: a[0], from: a[1], to: b[1], laned: laned };
 }
-// alongSide: each cell of a side (insetSide), `side.lo` to `side.hi`, whose centre, `at(k)`, lies within the span an end
-// may sit in; where none does, the one nearest the side's middle.
-export function alongSide(side, at, each) {
-  var hit = false, best = side.lo;
-  for (var k = side.lo; k <= side.hi; k++) {
-    var centre = at(k);
-    if (centre >= side.from && centre <= side.to) { each(k); hit = true; }
-    if (Math.abs(centre - side.mid) < Math.abs(at(best) - side.mid)) best = k;
+// placeCorners: a line's corners as drawn, its `runs` at the places `at` gives them (placeRunsInLanes): where two runs meet,
+// a corner at the one's place and the other's; first and last, its two ends on its boxes.
+export function placeCorners(runs, at) {
+  var points = [makePoint(runs[0], { along: runs[0].from, across: at[0] })];
+  for (var r = 1; r < runs.length; r++) points.push(runs[r - 1].h ? [at[r], at[r - 1]] : [at[r - 1], at[r]]);
+  var last = runs[runs.length - 1];
+  points.push(makePoint(last, { along: last.to, across: at[runs.length - 1] }));
+  return keepCorners(points);
+}
+// makePoint: a point on run `run`, `place.along` along its way and `place.across` across it, as [x, y].
+export function makePoint(run, place) {
+  return run.h ? [place.along, place.across] : [place.across, place.along];
+}
+// keepRoute: line `line`'s route kept on the `corridors`: each stretch it takes counted, its two ports kept on their
+// boxes (taken), so the lines routed after it pay for its stretches and keep their ends apart from its.
+export function keepRoute(corridors, line, route) {
+  for (var k = 1; k < route.states.length; k++) {
+    var from = readStateNode(route.states[k - 1]);
+    if (from !== readStateNode(route.states[k])) takeStretch(corridors, from, readStateWay(route.states[k]));
   }
-  if (!hit && side.lo <= side.hi) each(best);
+  (corridors.taken[line.from] = corridors.taken[line.from] || []).push(route.first);
+  (corridors.taken[line.to] = corridors.taken[line.to] || []).push(route.last);
 }
-// portFree: whether `port` ([i, j, way]) and the cell beyond it, the way out of its box, are free, so a line can come
-// straight in as well as leave.
-export function portFree(grid, port) {
-  var i = port[0], j = port[1], beyond = wayStep(port[2]);
-  return cellFree(grid, i, j) && cellFree(grid, i + beyond[0], j + beyond[1]);
+// findEndPoint: where a line's end meets box `id`'s card, at its port: a bottom end at the card's bottom, past the chip
+// row.
+export function findEndPoint(corridors, id, port) {
+  var P = corridors.L.P[id], x = readNodeX(corridors, port.node), y = readNodeY(corridors, port.node);
+  if (port.way === 0) return [P.x + P.w, y];
+  if (port.way === 1) return [P.x, y];
+  return port.way === 2 ? [x, P.y + P.h] : [x, P.y];
 }
-// portApart: whether `port` lies at least `cells` cells from each of the box's ends taken, `ends`, measured along the
-// grid.
-export function portApart(port, ends, cells) {
-  return ends.every(function (t) { return Math.abs(t[0] - port[0]) + Math.abs(t[1] - port[1]) >= cells; });
-}
-// wayStep: a step's move in cells, [di, dj], by its way: 0 right, 1 left, 2 down, 3 up.
-export function wayStep(way) {
-  return [[1, 0], [-1, 0], [0, 1], [0, -1]][way];
-}
-// cellFree: whether cell i, j is on the grid and blocked by no box.
-export function cellFree(grid, i, j) {
-  var onGrid = i >= 0 && i < grid.W && j >= 0 && j < grid.H;
-  return onGrid && !grid.blocked[cellAt(grid, i, j)];
-}
-// endPoint: where a line's end meets box `id`'s card, at its port: a bottom end at the card's bottom, past the chip row.
-export function endPoint(grid, id, port) {
-  var P = grid.L.P[id], way = port[2];
-  if (way === 0) return [P.x + P.w, cellY(grid, port[1])];
-  if (way === 1) return [P.x, cellY(grid, port[1])];
-  if (way === 2) return [cellX(grid, port[0]), P.y + P.h];
-  return [cellX(grid, port[0]), P.y];
-}
-// cheapestPath: the cheapest path on the grid from a port in `src` to one in `dst`, leaving the one box and entering
-// the other: a step costs 1, a turn rules.bend more, and a cell rules.share more for each line already in it. Searched
-// cheapest estimate first (A*), the estimate never over the true cost, so the path found is the cheapest; each state
-// taken off the heap spends one of the draw's steps (grid.stepsLeft). Its states (stateOf), first to last; null where
-// no path reaches, or the draw's steps run out first.
-export function cheapestPath(grid, src, dst) {
-  var search = grid.search, path = null;
-  if (!src.length || !dst.length) return null;
-  search.aim = rangeOf(dst);
-  dst.forEach(function (p) { search.goal[cellAt(grid, p[0], p[1])] = p[2]; });
-  // a start keeps no previous state: -1, as the search left it
-  src.forEach(function (p) { var c = cellAt(grid, p[0], p[1]); reached(grid, stateOf(c, p[2]), grid.used[c] * grid.rules.share); });
-  while (search.heap.length && grid.stepsLeft > 0) {
-    var top = heapPop(search.heap), s = top[1];
-    if (top[0] > rank(search.cost[s], estimate(grid, s))) continue;
-    grid.stepsLeft--;
-    if (search.goal[stateCell(s)] === (stateWay(s) ^ 1)) { path = pathBack(search.prev, s); break; }
-    stepsFrom(grid, s);
-  }
-  searchCleared(grid, dst);
-  return path;
-}
-// rangeOf: the range of cells, [i0, i1, j0, j1], holding every port in `ports`.
-export function rangeOf(ports) {
-  var is = ports.map(function (p) { return p[0]; }), js = ports.map(function (p) { return p[1]; });
-  return [Math.min.apply(null, is), Math.max.apply(null, is), Math.min.apply(null, js), Math.max.apply(null, js)];
-}
-// estimate: from state `s` to the nearest cell of the search's aim, the range holding its goal ports, the steps and the
-// turns no path can do without: at most the path's cost from there, as each step costs at least 1 and moves one cell,
-// and each turn costs rules.bend. A path needs a turn to move on both axes, and two to go back against its way.
-export function estimate(grid, s) {
-  var aim = grid.search.aim, c = stateCell(s), way = stateWay(s), i = cellColumn(grid, c), j = cellRow(grid, c);
-  // how far the cell has gone past the aim each way, in the order of the ways: right of it, left, below, above
-  var past = [i - aim[1], aim[0] - i, j - aim[3], aim[2] - j];
-  var dx = beyond(past[0], past[1]), dy = beyond(past[2], past[3]);
-  var turns = (way < 2 ? dy : dx) > 0 ? 1 : 0;
-  if (past[way] > 0) turns = 2;
-  return dx + dy + turns * grid.rules.bend;
-}
-// beyond: how far a cell lies outside the aim on one axis, given how far it has gone past each of its two edges, at
-// most one of them above 0. Plain comparisons, no Math: a search reads it at every state, and a global read inside a
-// suite's vm context costs several times a local one.
-export function beyond(past, pastOther) {
-  if (past > 0) return past;
-  return pastOther > 0 ? pastOther : 0;
-}
-// rank: a state's place on the heap by its cost so far and its estimate: the least total first, and among equal totals
-// the one nearest its aim, so the search follows one cheapest path rather than every path as cheap. A cost and an
-// estimate are whole steps; an estimate's millionth stays under one step.
-export function rank(cost, estimated) {
-  return cost + estimated + estimated / 1e6;
-}
-// reached: state `s` reached at `cost`, kept where it is cheaper than before; whether it was kept, so the step that
-// reached it keeps itself as its previous.
-export function reached(grid, s, cost) {
-  var search = grid.search;
-  if (cost >= search.cost[s]) return false;
-  if (search.cost[s] === search.unreached) search.touched.push(s);
-  search.cost[s] = cost; heapPush(search.heap, [rank(cost, estimate(grid, s)), s]);
-  return true;
-}
-// searchCleared: the search's costs, links, heap and goal cleared where this search wrote them, for the next line.
-export function searchCleared(grid, dst) {
-  var search = grid.search;
-  search.touched.forEach(function (s) { search.cost[s] = search.unreached; search.prev[s] = -1; });
-  search.touched.length = 0; search.heap.length = 0;
-  dst.forEach(function (p) { search.goal[cellAt(grid, p[0], p[1])] = -1; });
-}
-// stepsFrom: each step from state `s` to a free neighbouring cell, never straight back, costed into the search.
-export function stepsFrom(grid, s) {
-  var c = stateCell(s), way = stateWay(s), i = cellColumn(grid, c), j = cellRow(grid, c);
-  for (var next = 0; next < 4; next++) {
-    var step = wayStep(next), ni = i + step[0], nj = j + step[1], nc = cellAt(grid, ni, nj), ns = stateOf(nc, next);
-    if (next === (way ^ 1) || !cellFree(grid, ni, nj)) continue;
-    if (reached(grid, ns, grid.search.cost[s] + 1 + (next !== way ? grid.rules.bend : 0) + grid.used[nc] * grid.rules.share)) grid.search.prev[ns] = s;
-  }
-}
-// pathBack: the states from a path's first to state `last`, by each one's previous.
-export function pathBack(prev, last) {
-  var states = [];
-  for (var s = last; s >= 0; s = prev[s]) states.push(s);
-  return states.reverse();
-}
-// heapPush, heapPop: a heap of [cost, state], its cheapest on top.
-export function heapPush(heap, item) {
-  heap.push(item);
-  for (var k = heap.length - 1; k > 0;) {
-    var up = (k - 1) >> 1;
-    if (heap[up][0] <= heap[k][0]) break;
-    var t = heap[up]; heap[up] = heap[k]; heap[k] = t; k = up;
-  }
-}
-export function heapPop(heap) {
-  var top = heap[0], last = heap.pop();
-  if (!heap.length) return top;
-  heap[0] = last;
-  for (var k = 0; ;) {
-    var l = 2 * k + 1, m = k;
-    if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
-    if (l + 1 < heap.length && heap[l + 1][0] < heap[m][0]) m = l + 1;
-    if (m === k) return top;
-    var t = heap[m]; heap[m] = heap[k]; heap[k] = t; k = m;
-  }
-}
-// cornersOf: a path's points kept where it turns, and its two ends.
-export function cornersOf(points) {
+// keepCorners: a path's points kept where it turns, and its two ends.
+export function keepCorners(points) {
   var out = [points[0]];
   for (var k = 1; k < points.length - 1; k++) {
     var p = points[k - 1], q = points[k], n = points[k + 1];
@@ -346,8 +202,8 @@ export function cornersOf(points) {
   out.push(points[points.length - 1]);
   return out;
 }
-// roundedPath: a right-angle path through `corners`, each corner rounded at `radius`, or less where a leg is short.
-export function roundedPath(corners, radius) {
+// drawRoundedPath: a right-angle path through `corners`, each corner rounded at `radius`, or less where a leg is short.
+export function drawRoundedPath(corners, radius) {
   var d = 'M' + corners[0][0] + ',' + corners[0][1];
   for (var k = 1; k < corners.length - 1; k++) {
     var p = corners[k - 1], q = corners[k], n = corners[k + 1], l1 = Math.hypot(q[0] - p[0], q[1] - p[1]), l2 = Math.hypot(n[0] - q[0], n[1] - q[1]);

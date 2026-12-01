@@ -33,7 +33,7 @@ import { readTracker } from "../_tracker.mjs";
 import { globMatch, recordedEdges, report } from "../structure/structure.mjs";
 import { counted, differenceLines, listedByFile } from "./lib/case-outcome-lines.mjs";
 import { COMMANDS_FILE, isTestsStep, namesDocTest } from "./lib/commands-fields.mjs";
-import { readCommands } from "./lib/commands-file.mjs";
+import { NOT_A_PROJECT, readCommands } from "./lib/commands-file.mjs";
 import {
   commitFiles, fileName, heldByCommit, inCommitTree, inLastCommit, namedCommit, onDisk, pathInside, treeOf,
   uncommittedFiles, workingFile, workingFiles,
@@ -63,8 +63,11 @@ import {
   inPool, makeSharedPool, namedFilesSplit, projectCodeFile, runBeforeTests, runFileKeeping, runFileWhole,
   runTreeBeforeTests, testFileMatcher, testSetup, testsStepRun, treeCases, worktreeRunLists, worktreeTests,
 } from "./lib/test-run.mjs";
+import { isTreeKept } from "./lib/kept-trees.mjs";
 import { testedTree } from "./lib/tested-tree.mjs";
-import { borrowInstall, checkouts, worktreeInstall, worktreeRoot } from "./lib/worktree.mjs";
+import {
+  NOT_IN_REPOSITORY, borrowInstall, checkouts, findInstallRefusal, worktreeInstall, worktreeRoot,
+} from "./lib/worktree.mjs";
 
 // The lines the runs say, handed to each run (lib/test-run.mjs's testSetup, lib/steps-run.mjs's firstRedStep): the
 // cases' (lib/case-outcome-lines.mjs), the steps' (lib/step-lines.mjs) and the `{tests}` step's (lib/test-run-lines.mjs).
@@ -141,8 +144,8 @@ export { HOOK as CHECK_AT_WRITE_HOOK, writtenFileRefusal } from "./written-file-
 // existing breaches: its exit code, 0 copied, 2 refused with nothing written.
 export function copyLintRules(dir, say) {
   const root = worktreeRoot(dir);
-  if (!root) { say("copy-lint-rules: not in a git repository"); return 2; }
-  if (!recordsDir(root)) { say("copy-lint-rules: docs/roadkeeper is missing or a link: not a Roadkeeper project"); return 2; }
+  if (!root) { say(`copy-lint-rules: ${NOT_IN_REPOSITORY}`); return 2; }
+  if (!recordsDir(root)) { say(`copy-lint-rules: ${NOT_A_PROJECT}`); return 2; }
   const { count, firstPure, refused } = writeCopy(root);
   say(refused ? `copy-lint-rules: ${refused}` : `copy-lint-rules: ${count} files copied into ${RULES_COPY}/`);
   if (firstPure) say(`copy-lint-rules: roadkeeper/inner-levels-pure is new in this copy; record its existing breaches: ${SUPPRESS_PURE_STEP}`);
@@ -154,7 +157,7 @@ export function copyLintRules(dir, say) {
 // a commands file missing or malformed).
 export function linkInstall(dir, say) {
   const root = worktreeRoot(dir);
-  if (!root) { say("borrow-install: not in a git repository"); return 2; }
+  if (!root) { say(`borrow-install: ${NOT_IN_REPOSITORY}`); return 2; }
   const { commands, refused } = readCommands(root);
   if (refused) { say(`borrow-install: ${refused}`); return 2; }
   const { code, line } = borrowInstall(root, commands.install);
@@ -194,13 +197,35 @@ function stamped(run, say, red) {
   return 0;
 }
 
-// The tree the green tests in the worktree at `root`, the install linked in first where it is a linked worktree with
-// none (lib/worktree.mjs), the line saying why none is handed to `say`: { root, main, tree, install }, `main` its main
-// checkout, whose .run/ holds the green stamp, `tree` the tested tree (lib/tested-tree.mjs).
-function testedRun(root, install, say) {
+// Whether the worktree at `root` lacks the install folder `install` it needs, its install linked in first where it is
+// a linked worktree with none (lib/worktree.mjs): the step that installs it said when it does; else the line saying why
+// none is linked, when there is one.
+function isInstallMissing(root, install, say) {
   const { said } = worktreeInstall(root, install);
-  if (said) say(`green: ${said}`);
-  return { root, main: checkouts(root).main, tree: testedTree(root, install), install };
+  const refusal = findInstallRefusal(root, install, said);
+  if (refusal || said) say(`green: ${refusal || said}`);
+  return Boolean(refusal);
+}
+
+// said before the steps run by a green whose commands file sets `runTests` but has no step `["{tests}"]`: its red
+// names no test file
+const NO_TESTS_STEP_LINE = 'green: make the test step `["{tests}"]` in `docs/roadkeeper/commands.json`, or a red test file cannot be rerun';
+
+// The tree the green tests in the worktree at `root`: { root, main, tree, install }, `main` its main checkout, whose
+// .run/ holds the green stamp, `tree` the tested tree (lib/tested-tree.mjs).
+const testedRun = (root, install) => ({ root, main: checkouts(root).main, tree: testedTree(root, install), install });
+
+// The start the green and its run without the tests share, in the worktree holding `dir`: { run, commands, tests } to
+// go on (testedRun's, greenInputs'), or { code } when it ends here: 2 refused with nothing run (no git repository, the
+// inputs refused, the install missing), 0 for a tree the green stamp holds.
+function startedGreen(dir, say) {
+  const root = worktreeRoot(dir);
+  if (!root) { say(`green: ${NOT_IN_REPOSITORY}`); return { code: 2 }; }
+  const { code, commands, tests } = greenInputs({ root, ...USE_CASE_BUNDLE }, say);
+  if (code !== undefined) return { code };
+  if (isInstallMissing(root, commands.install, say)) return { code: 2 };
+  const run = testedRun(root, commands.install);
+  return ranGreen(run, say) ? { code: 0 } : { run, commands, tests };
 }
 
 // Whether the green stamp holds the run's tree (testedRun's), said: such a tree runs nothing.
@@ -267,6 +292,13 @@ async function rerunGreen(run, inputs, say) {
   return recordedRed(run, { ...red, rerun }, { say, unwritten: "its rerun could not be recorded on its red run" });
 }
 
+// The line of a green that found no near stamp though some stamped trees could not be compared (nearStamp's answer).
+const formatUncomparedLine = ({ uncompared, stampedCount }) =>
+  `green: every step runs: git could not compare this tree with ${uncompared} of the ${stampedCount} stamped tree${stampedCount === 1 ? "" : "s"}`;
+
+// said by a green whose tested tree's objects could not be kept (lib/kept-trees.mjs): a refused or failing store
+const UNKEPT_LINE = "green: this tree is not kept in .run/tested-trees/: a later green cannot compare with it";
+
 // The green of the worktree holding `dir`, each line handed to `say`: a promise of its exit code, 0 green, 1 red, 2
 // refused with nothing run. A rules copy differing from the plugin's is red with nothing run, before the stamp is read,
 // so a plugin's new rules reach a stamped tree; a tree the green stamp holds is green with nothing run; a `docTests` or
@@ -277,20 +309,33 @@ async function rerunGreen(run, inputs, say) {
 // or `docTests`, that cannot run them is refused. A red run of the steps or the doc tests is recorded for the tree;
 // `rerun`, the green reruns that record's failed test files instead (rerunGreen).
 export async function green(dir, say, { rerun = false } = {}) {
-  const root = worktreeRoot(dir);
-  if (!root) { say("green: not in a git repository"); return 2; }
-  const { code, commands, tests } = greenInputs({ root, ...USE_CASE_BUNDLE }, say);
+  const { code, run, commands, tests } = startedGreen(dir, say);
   if (code !== undefined) return code;
-  const run = testedRun(root, commands.install, say);
-  if (ranGreen(run, say)) return 0;
+  const { root } = run;
   const lists = docTestLists({ root, adapters: ADAPTERS }, commands);
   if (lists.missing) { say(`green: red, ${lists.missing}`); return 1; }
   if (rerun) return rerunGreen(run, { commands, tests }, say);
-  const near = run.tree && nearStamp({ root, main: run.main, matches: globMatch }, run.tree, commands.readByNothing);
-  const docTests = { tests, files: lists.docTests, tree: run.tree, near, adapters: ADAPTERS };
-  if (near) return finished(run, docTestsRed(await docTestsRun(docTests, say)), say);
+  if (run.tree && !isTreeKept(run.main, run.tree)) say(UNKEPT_LINE);
+  const nearRead = run.tree ? nearStamp({ root, main: run.main, matches: globMatch }, run.tree, commands.readByNothing) : null;
+  const docTests = { tests, files: lists.docTests, tree: run.tree, near: nearRead?.near, adapters: ADAPTERS };
+  if (nearRead?.near) return finished(run, docTestsRed(await docTestsRun(docTests, say)), say);
   if (!docTestListsPass({ root, commands, named: lists.named, ...USE_CASE_BUNDLE }, say)) return 1;
+  if (nearRead?.uncompared) say(formatUncomparedLine(nearRead));
+  if (commands.runTests && !commands.green.some(isTestsStep)) say(NO_TESTS_STEP_LINE);
   return finished(run, await stepsRed({ run, commands, tests }, say), say);
+}
+
+// The green's steps but the tests in the worktree holding `dir`, each line handed to `say`: a promise of its exit code,
+// 0 passed, 1 red, 2 refused with nothing run. Every `green` step but `["{tests}"]` runs in order, then the structure
+// check, as the green runs them, stopping at the first red one; a tree the green stamp holds runs nothing. It writes no
+// stamp and records no red run, so a rerun never reads it.
+export async function greenWithoutTests(dir, say) {
+  const { code, run, commands } = startedGreen(dir, say);
+  if (code !== undefined) return code;
+  const withoutTests = { ...commands, green: commands.green.filter((s) => !isTestsStep(s)) };
+  if (await stepsRed({ run, commands: withoutTests, tests: null }, say)) { say("green: red"); return 1; }
+  say("green: passed without the tests; no stamp written");
+  return 0;
 }
 
 // whether nothing is at the commands file's path under `root`: a link or another error there reads as the reader's refusal
@@ -314,7 +359,7 @@ export function readNamedInstall(root) {
 export function landingRules(root) {
   if (!recordsDir(root) || hasNoCommandsFile(root)) return null;
   const { commands, refused } = readCommands(root);
-  if (refused) return { refusal: `${refused}; fix it, then ${RUN_GREEN}` };
+  if (refused) return { refusal: `${refused}; then ${RUN_GREEN}` };
   return { patterns: namesDocTest(commands) ? OWN_STAMP_ONLY : commands.readByNothing };
 }
 

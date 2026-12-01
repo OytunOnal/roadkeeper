@@ -23,17 +23,26 @@
 // behind a link or one whose path holds a part starting with `-`, or a case its file's run did not read; a linked page
 // or runs folder; a commands file whose `runCases` ran a case it was to leave out.
 // Not measured: a Python process started with `-S`, `-I` or `-E`, which skips the start file, or ending through
-// `os._exit`, which skips its write; a card whose Python ran only there may say no line only its cases reached. A usage slip prints the usage, exit 2; --help prints it
-// and the format, exit 0.
+// `os._exit`, which skips its write; a card whose Python ran only there may say no line only its cases reached. A
+// usage slip prints a line naming it and the step, then the usage, exit 2; --help prints it and the format, exit 0.
 
 import { rootOption } from "./_root-option.mjs";
+import { shownName } from "./_text.mjs";
 import { CARDS_FORMAT, writeSweepPage } from "./test-sweep/test-sweep.mjs";
 
 const USAGE = "usage: node test-sweep.mjs [--root <path>] <cards file>"; // printed on --help and a usage slip
 const say = (line) => { process.stdout.write(line + "\n"); };
 
+// the usage slip's line in the arguments but --root's, naming the value and the step, or null
+function findSlip(args) {
+  const option = args.find((a) => a.startsWith("-"));
+  if (option !== undefined) return `leave out ${shownName(option)}: test-sweep takes only --root, --help and the cards file`;
+  if (args.length === 0) return "name the cards file: none is given";
+  return args.length > 1 ? `leave out ${shownName(args[1])}: test-sweep reads one cards file` : null;
+}
+
 const { root, rest, refused } = rootOption(process.argv.slice(2));
-const isSlip = refused || rest.length !== 1 || rest[0].startsWith("-");
+const slip = refused || findSlip(rest);
 if (rest.includes("--help")) { say(USAGE); say(CARDS_FORMAT); }
-else if (isSlip) { say(USAGE); process.exitCode = 2; }
+else if (slip) { say(`test-sweep: ${slip}`); say(USAGE); process.exitCode = 2; }
 else process.exitCode = await writeSweepPage({ dir: root, cardsFile: rest[0] }, say);

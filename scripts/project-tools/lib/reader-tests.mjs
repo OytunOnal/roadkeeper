@@ -10,8 +10,7 @@
 // The test files: those the commands file's `tests`, else the adapter's, matches, none reached through a link.
 // The disk, git, the reader scan and the test run are reached only through the adapters the entry hands in.
 
-import { plural } from "../../_text.mjs";
-import { shownName } from "./shown-name.mjs";
+import { plural, shownName } from "../../_text.mjs";
 
 export const RUN = "--run"; // the option running the reader tests found
 const LABEL = "reader-tests"; // the tool's lines start with it

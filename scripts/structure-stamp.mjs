@@ -8,17 +8,24 @@
 //
 // Writes: the tree's docs/roadkeeper/structure.json only, in place, keeping every other field — and only when no folder on
 // the way to it is a link. Runs no command and asks git nothing. Any other argument, or a `--root` with no value, given
-// twice or naming no folder, prints the usage line and exits 2, writing nothing. Exits 1, writing nothing, on any stop;
-// each says why. Stops on docs/roadkeeper missing or a link, a structure.json that is not an object with modules, and a
-// disk-unread line. A stale or hard line never stops it.
+// twice or naming no folder, prints a line naming it and the step, then the usage line, and exits 2, writing nothing;
+// --help prints the usage line alone, exit 2. Exits 1, writing nothing, on any stop; each says why. Stops on
+// docs/roadkeeper missing or a link, a structure.json that is not an object with modules, and a disk-unread line. A
+// stale or hard line never stops it.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { rootOption } from "./_root-option.mjs";
+import { shownName } from "./_text.mjs";
 import { stamp } from "./structure/structure.mjs";
 
 const { root, rest, refused } = rootOption(process.argv.slice(2));
-if (refused || rest.length > 0) { process.stdout.write("usage: structure-stamp.mjs [--root <path>]\n"); process.exit(2); }
+const isHelp = rest[0] === "--help";
+const usageError = refused || (rest.length > 0 && !isHelp && `leave out ${shownName(rest[0])}: structure-stamp takes no argument but --root`);
+if (usageError || isHelp) {
+  process.stdout.write((usageError ? `structure-stamp: ${usageError}\n` : "") + "usage: structure-stamp.mjs [--root <path>]\n");
+  process.exit(2);
+}
 const say = (line) => { process.stdout.write(`structure-stamp: ${line}\n`); };
 const stamped = stamp(root);
 if (stamped.refused) {

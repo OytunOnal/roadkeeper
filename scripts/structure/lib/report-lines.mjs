@@ -196,8 +196,8 @@ function shallowLines(records) {
 // The lines the reader's facts give: { unread, stale, disk, tests, ignored }. Unread: a module with no plain folder, the
 // digest bound, a root file off the walk. Stale: the digest of the files on disk is not the one the stamp wrote, or a
 // module's `files`, or the files no module holds, is not the list on disk — the digest does not cover the lists, so
-// they are compared apart. The tests line counts the files on disk, not the lists structure.json carries. No facts, or
-// no code read: none.
+// they are compared apart. The tests line counts the files on disk, not the lists structure.json carries, and is said
+// only when ## Tests takes some out. No facts, or no code read: none.
 export function diskLines(sm, facts) {
   const out = { unread: [], stale: [], disk: [], tests: null, ignored: null };
   if (!facts || !readsCode(sm)) return out;
@@ -210,14 +210,14 @@ export function diskLines(sm, facts) {
   if (!facts.digest) return out;
   for (const x of facts.offWalk) said(`unread    root file ${printable(x.file)} ${x.why}: an interface is never out of the digest`);
   const tested = testsTaken(sm, onDisk);
-  if (tested.files) out.tests = `tests     ${tested.tested} of ${tested.files} module files match ## Tests and are out of the dependency rule`;
+  if (tested.tested) out.tests = `tests     ${tested.tested} of ${tested.files} module files match ## Tests and are out of the dependency rule`;
   return out;
 }
 
 // what each stale finding (report-findings.mjs, staleFinding) says, before the step
 const STALE_WORDS = {
   unstamped: () => "structure.json carries no digest",
-  digest: () => "the files are not the ones structure.json was stamped from",
+  digest: () => "structure.json was stamped from other files or by an earlier plugin",
   module: (f) => `module ${printable(f.path)} lists other files than its folder holds`,
   loose: () => "structure.json lists other files no module holds than the disk has",
 };

@@ -96,9 +96,10 @@ export async function graph(root, parsers) {
 // The real parsers, dependency-cruiser and TypeScript, and the Astro compiler for an `.astro` file, loaded from the
 // node_modules in `packagesDir` by the read that needs them, and the PATH's Python 3 for a `.py` file: { parsers }, a
 // missing install the read's stop. `given`, the folder --packages or the commands file names, as named, or null for
-// the project root's; `borrow`, run before the scripts' packages load: null, or { stop } (the caller's install
-// borrow), never run for no script.
-export const parsers = (packagesDir, { given = null, borrow = null } = {}) => parsersFrom(packagesDir, given, borrow);
+// the project root's; `isTypedPath`, true when the command line named it, printed then with a path's `:` and `\` kept;
+// `borrow`, run before the scripts' packages load: null, or { stop } (the caller's install borrow), never run for no
+// script.
+export const parsers = (packagesDir, options = {}) => parsersFrom(packagesDir, options);
 
 // The Architecture tab's part of the page, from a declared structure's report (the tab's module,
 // architecture-tab/architecture-tab.mjs): { atop, html, css, js, leftOut }. `options`, handed on as they came:

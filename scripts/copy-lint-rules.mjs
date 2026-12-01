@@ -13,11 +13,13 @@
 // link or not a folder.
 
 import { rootOption } from "./_root-option.mjs";
+import { shownName } from "./_text.mjs";
 import { copyLintRules } from "./project-tools/project-tools.mjs";
 
 const { root, rest, refused } = rootOption(process.argv.slice(2));
-if (refused || rest.length) {
-  process.stdout.write("usage: copy-lint-rules.mjs [--root <path>]\n");
+const usageError = refused || (rest.length > 0 && `leave out ${shownName(rest[0])}: copy-lint-rules takes no argument but --root`);
+if (usageError) {
+  process.stdout.write(`copy-lint-rules: ${usageError}\nusage: copy-lint-rules.mjs [--root <path>]\n`);
   process.exit(2);
 }
 process.exitCode = copyLintRules(root, (line) => { process.stdout.write(line + "\n"); });

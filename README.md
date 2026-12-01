@@ -64,9 +64,9 @@ flowchart TD
 - **A retro after each slice:** it reads the slice's sessions and proposes changes to your checks, rules and docs; it brings you those seen in two of the last three retros, or severe ones, and keeps the rest as notes. Its table of what each session and agent did, and how long the slice waited on you, comes from one command, counted the same way every time, in hours and minutes, and ends where the slice's own work ends.
 - **At each version's close:** a critique walks the product as a first-time user, the architecture is read, the test suite is read for cases that catch nothing another case misses, laid out as cards you pick from, each showing the code only its cases reach, and from v1 on a release says what the product can do now; before the first launch, the name, the licence and the launch checklist are settled too.
 - **After launch:** `/roadkeeper:steward` takes each report: a bug is traced to the promise the product broke, with fixes offered for you to pick; an idea becomes a candidate.
-- **The Road:** one page drawn from the tracker and the code's structure, showing progress by version, what waits on you, and the code's levels and modules.
+- **The Road:** one page drawn from the tracker and the code's structure, showing progress by version, what waits on you, and the code's levels and modules; every arrow of its drawing runs between the boxes, never through one or along another, Fit shows every level at once, and "+" and "−" keep the module you selected in view.
 - **Architecture:** the code follows clean architecture's dependency rule, each file at the level of what it knows: generic code (the kernel) innermost, the project's rules (the domain) around it, then its use cases, and every dependency pointing inward; and it is grouped into deep modules: a folder behind one entry file, everything inside private, on one level or several, nested as it grows. The structure check holds both before every merge in JavaScript, TypeScript, Astro and Python code, and a test reaching past a module's entry fails it. The inner levels stay pure: your linter refuses a JavaScript or TypeScript file there that imports anything outside the project or reads the environment, the network or the clock, and the structure check refuses the same in a Python file, the built-in `open` included; breaches already in your code are recorded as debt when you update, so nothing goes red. The Road draws it all, and each version's close reads the code against it, so what an agent writes stays legible as it grows. [The rules](skills/slice/references/structure.md).
-- **While it works:** hooks run your linter on every file written, keep each of the agent's shell calls to one plain command, and tell you at each session start what waits on you. A builder runs only the tests that really run or read the files its change touches, and a change to your documents alone runs only the tests that read them, so it goes green in seconds. A refactor's proof that nothing changed takes about half the time when the old code already ran green, the green and that proof ask git less so they finish sooner, and the green names its slowest test files. An agent polling a run in a sleeping loop is told to wait for the run's notice instead. The structure check says the map is out of date when a test changes its imports. A green that went red only under load reruns just the failed test files; a fresh worktree borrows your main checkout's install; and every step stops only when its work truly hangs, however large the project. When something fails, the tool says what really went wrong: a refused write names how the linter failed, a test whose result changed after a refactor says why under its line, a fresh worktree is told where to install, and the session-start line counts from the tracker itself or says the read ran out of time.
+- **While it works:** hooks run your linter on every file written, keep each of the agent's shell calls to one plain command, and tell you at each session start what waits on you. A builder runs only the tests that really run or read the files its change touches, and a change to your documents alone runs only the tests that read them, so it goes green in seconds; a build finds the structure check or your linter red in seconds, before the green, and a test file that crashed partway is never read as passing. A refactor's proof that nothing changed takes about half the time when the old code already ran green, the green and that proof ask git less so they finish sooner, and the green names its slowest test files. An agent polling a run in a sleeping loop is told to wait for the run's notice instead. The structure check says the map is out of date when a test changes its imports. A green that went red only under load reruns just the failed test files; a fresh worktree borrows your main checkout's install; and every step stops only when its work truly hangs, however large the project. When something fails, the messages met most open with the step that fixes it, then say what went wrong: a refused write names how the linter failed, a test whose result changed after a refactor says why under its line, a fresh worktree is told where to install, and the session-start line counts from the tracker itself or says the read ran out of time.
 
 What changed in each version: the [releases](https://github.com/OytunOnal/roadkeeper/releases).
 
@@ -142,17 +142,17 @@ A change to one of these that makes you act, a file to move or a command to type
 
 The next versions, by their titles:
 
-- v3.4.2 — A red test, a document change and the drawing cost the owner nothing extra
 - v3.5.0 — Roadkeeper's own tools keep up as they grow
-- v3.6.0 — The test sweep reads every project, and Roadkeeper pays its small debts
-- v3.7.0 — Roadkeeper's tools say what they did, and a slice runs without a hand
-- v3.7.1 — Roadkeeper's skills and the Architecture tab read short and plain
-- v3.8.0 — The checks see more
-- v3.9.0 — Every project's checks fit its code
-- v3.9.1 — Roadkeeper's own checks are kept once and prove a change in one run
-- v3.9.2 — Roadkeeper's tools and tests split before they grow
-- v3.9.3 — Roadkeeper's busiest files split along what they do
-- v3.10.0 — The owner decides on a drawn page: the look before a merge, a slice's plan, the project's decisions and words
+- v3.6.0 — A retro runs once for every slice due, and Roadkeeper's tools start faster
+- v3.7.0 — The test sweep reads every project, and Roadkeeper pays its small debts
+- v3.8.0 — Roadkeeper's tools say what they did, and a slice runs without a hand
+- v3.8.1 — Roadkeeper's skills and the Architecture tab read short and plain
+- v3.9.0 — The checks see more
+- v3.10.0 — Every project's checks fit its code
+- v3.10.1 — Roadkeeper's own checks are kept once and prove a change in one run
+- v3.10.2 — Roadkeeper's tools and tests split before they grow
+- v3.10.3 — Roadkeeper's busiest files split along what they do
+- v3.11.0 — The owner decides on a drawn page: the look before a merge, a slice's plan, the project's decisions and words
 
 ## Proven on
 

@@ -99,7 +99,7 @@ The spec gets a `## Structure` section:
 ```
 
 - **module**: a module the slice adds, or levels it adds to one. A new module also gets its `## Modules` line, unless a `folder/*` line covers it.
-- **edge**: a dependency between two modules, with its kind.
+- **edge**: a dependency between two modules, with its kind. Both ends are the project's own modules; a package a module uses is named in its module line's text, since `structure.json` records no edge to a package.
 - **seam**: a module whose interface is the seam, with its adapters.
 
 Nothing else goes in the section.

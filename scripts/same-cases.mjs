@@ -32,6 +32,7 @@ const HELP_TESTS_ONLY = "Only the named files the test files' pattern matches ru
 const say = (line) => { process.stdout.write(line + "\n"); };
 
 const { root, rest, refused } = rootOption(process.argv.slice(2));
+const usageError = refused || (rest.length === 0 && "name a commit: none is given");
 if (rest.includes("--help")) { say(USAGE); say(HELP_TESTS_ONLY); }
-else if (refused || rest.length < 1) { say(USAGE); process.exitCode = 3; }
+else if (usageError) { say(`same-cases: ${usageError}`); say(USAGE); process.exitCode = 3; }
 else process.exitCode = await sameCases(root, rest, say);

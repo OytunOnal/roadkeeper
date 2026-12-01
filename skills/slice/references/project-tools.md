@@ -8,7 +8,7 @@ Take the steps in order.
 
    ```json
    { "stack": "js-ts",
-     "green": [["npm", "run", "build"], ["npm", "test"], ["npm", "run", "lint"]],
+     "green": [["npm", "run", "build"], ["{tests}"], ["npm", "run", "lint"]],
      "tests": "tests/**/*.test.ts",
      "runTests": ["npx", "vitest", "run", "--reporter=junit", "--outputFile={out}", "{files}"],
      "beforeTests": [["npm", "run", "build"]],
@@ -17,7 +17,7 @@ Take the steps in order.
    ```
 
    - `stack`: `js-ts` or `python` (Stacks).
-   - `green`: the steps, run in order from the root; the first red one stops it. A step `["{tests}"]` runs every test file through `runTests`.
+   - `green`: the steps, run in order from the root; the first red one stops it. A step `["{tests}"]` runs every test file through `runTests`, and only through it can a red test file be rerun alone; with `runTests` set and no such step, the green says so before its steps run.
    - `tests`: the test files' pattern; the stack's own when left out.
    - `runTests`: one run of named test files writing a per-case report: `{files}` becomes the files, `{out}` the report's path.
    - `runCases` (optional): `runTests` choosing cases, for the test sweep's runs of one file without some of its cases: `{files}` becomes the file, and an argument holding `{case}` is repeated once per case kept, `{case}` its id as the stack's adapter reads it from the report. Without it, the sweep runs no test file and each card says it was not read for coverage.
@@ -29,7 +29,7 @@ Take the steps in order.
    - `notDocTests` (optional): test files that name a listed path but read none, such as one writing a fixture copy.
    - An entry of either list naming no file turns the green red.
    - `runLists` (optional): the run lists, files listing commands a test runs (a hooks file, git hooks, package scripts), as paths or the patterns `readByNothing` takes. Where `structure.json` records the edges, `reader-tests` lists a test naming a run list for each script the run list names by its path, and for what that script imports; the green's `--rerun-failed` and same-cases' suite records read the same reach.
-   - `install` (optional): the folder holding the installed packages, its path from the root; the stack's when left out. Never `.venv`: its editable install points at the main checkout's source, so a copy's tests would import the main checkout's code.
+   - `install` (optional): the folder holding the installed packages, its path from the root; the stack's when left out. While it is missing and a lockfile beside it pins packages, the green refuses with nothing run, its first line the step that installs it. Never `.venv`: its editable install points at the main checkout's source, so a copy's tests would import the main checkout's code.
    - `filesPerRun` (optional): how many test files one run of `runTests` takes; the stack's when left out.
 
    Each command is an argument list, its program a bare name on the PATH, run with no shell: a step that needs `&&` or a pipe becomes a package script.
