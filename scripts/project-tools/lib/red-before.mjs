@@ -2,7 +2,7 @@
 // Roadkeeper — red-before: today's named test files run on an older commit's code. The tree, in a throwaway folder of
 // the OS temp folder (commit-tree.mjs), holds the commit's files, its other test files kept, so a suite reading them
 // finds them; over them today's named files, and today's copy of each test helper the named test files reach through
-// the edges the worktree's structure.json records (reader-rule.mjs) that the commit holds and the map gives no level,
+// the edges the worktree's structure.json records (../reader-rule/reader-rule.mjs) that the commit holds and the map gives no level,
 // a line naming those differing from the commit's; the install, the worktree's own, else its main checkout's, linked
 // in; beside it, each sibling today's package.json names, said before the cases, linked or not. There `beforeTests`
 // runs, then `runTests` (test-run.mjs) on the named test files alone: a named file the test files' pattern does not
@@ -15,7 +15,7 @@
 // when a named file is no plain file of the working tree, or no named file is a test file.
 
 import { plural, shownName } from "../../_text.mjs";
-import { helpersReached, testHelpers } from "./reader-rule.mjs";
+import { helpersReached, testHelpers } from "../reader-rule/reader-rule.mjs";
 
 // The test helpers the named test files `tests` reach through the edges `recordedEdges(root)` reads from the
 // worktree's structure.json, helpers of helpers included, as reader-tests reads them, but a file the map gives a level,
@@ -25,7 +25,7 @@ function reachedHelpers(setup, { tests, named, recordedEdges, adapters }) {
   const { recorded, edges, levelled, unread } = recordedEdges(setup.root);
   if (!recorded) return { reached: [], unread };
   const [isNamed, isLevelled] = [new Set(named), new Set(levelled)];
-  const helpers = testHelpers(adapters.worktreeTests(setup), edges).filter((f) => !isLevelled.has(f));
+  const helpers = testHelpers(adapters.listWorktreeTests(setup), edges).filter((f) => !isLevelled.has(f));
   const reached = helpersReached(tests, edges, helpers);
   return { reached: reached.filter((f) => !isNamed.has(f) && adapters.workingFile(setup.root, f)), unread };
 }
@@ -41,13 +41,13 @@ function carriedHelpers(setup, hash, reach) {
 // Red-before of the worktree holding `dir`, on the commit and test files `args` name, each line handed to `say`: a
 // promise of the exit code. `call`: { dir, args, matches, recordedEdges, words, adapters }, `matches(pattern, path)` the
 // test-file pattern's reading, `recordedEdges(root)` the edges the project's structure.json records: { recorded, edges,
-// levelled, unread }; `words` the lines the runs say (testSetup's), the cases' among them; `adapters` the git, commit
+// levelled, unread }; `words` the lines the runs say (setUpTests's), the cases' among them; `adapters` the git, commit
 // tree and test run calls the entry hands in.
 export async function redBefore(call, say) {
   const { adapters } = call;
-  const { testSetup, workingFile, namedCommit, namedFilesSplit, inCommitTree, shortHash, treeCases } = adapters;
+  const { setUpTests, workingFile, namedCommit, splitNamedFiles, inCommitTree, shortHash, runTreeCases } = adapters;
   const [commit, ...names] = call.args;
-  const setup = testSetup(call);
+  const setup = setUpTests(call);
   if (setup.refused) { say(`red-before: ${setup.refused}`); return 2; }
   const files = names.map((n) => workingFile(setup.root, n));
   const missing = names.find((n, k) => !files[k]);
@@ -55,7 +55,7 @@ export async function redBefore(call, say) {
   const hash = namedCommit({ root: setup.root, name: commit, label: "red-before" }, say);
   if (!hash) return 2;
   const named = [...new Set(files)];
-  const { tests, notTests, fault } = namedFilesSplit(setup, named, "red-before");
+  const { tests, notTests, fault } = splitNamedFiles(setup, named, "red-before");
   if (fault) { for (const line of fault) say(line); return 3; }
   if (setup.said) say(`red-before: ${setup.said}`);
   const carried = carriedHelpers(setup, hash, { tests, named, recordedEdges: call.recordedEdges, adapters });
@@ -67,7 +67,7 @@ export async function redBefore(call, say) {
     const { differing } = carried;
     if (differing.length) say(`red-before: ${plural(differing.length, "helper")} laid from today: ${differing.map(shownName).join(", ")}`);
     for (const f of notTests) say(`red-before: ${shownName(f)} laid from today, not run: not a test file`);
-    const cases = await treeCases({ ...setup, tree: scratch.tree, files: tests, results: scratch.results, label: "red-before" }, say);
+    const cases = await runTreeCases({ ...setup, tree: scratch.tree, files: tests, results: scratch.results, label: "red-before" }, say);
     for (const line of setup.words.listedByFile(cases)) say(line);
     say(`red-before: ${setup.words.counted(cases)}`);
     return 0;

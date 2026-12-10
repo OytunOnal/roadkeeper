@@ -1,7 +1,8 @@
 // @level infrastructure
-// Roadkeeper — the Parsers port's adapter (../lib/dependency-graph.mjs), its one entry; everything under lib/ is private.
-// A list of the language parsers, each taking its files by their ending: the scripts' (lib/script-parser.mjs), the
-// JavaScript, TypeScript and Astro files, then Python's (lib/python-parser.mjs), the `.py` files. A parser with no
+// Roadkeeper — the Parsers port's adapter (../lib/dependency-graph.mjs), its one entry; everything in its folders is
+// private. A list of the language parsers, each taking its files by their ending: the scripts'
+// (script-parser/script-parser.mjs), the JavaScript, TypeScript and Astro files, then Python's
+// (python-parser/python-parser.mjs), the `.py` files. A parser with no
 // files given is not run, so no package is loaded and no Python looked for when there are none; a parser's stop ends
 // the read; the tool line names each parser that ran, in the list's order. A file given over 1 MB, the bound on a source file, stops the read before any parser opens one; each
 // parser bounds its own walks.
@@ -10,13 +11,13 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { isPython, isScript } from "../lib/source-paths.mjs";
 import { mergeResults } from "./lib/merge-results.mjs";
-import { pythonParser } from "./lib/python-parser.mjs";
-import { scriptParser } from "./lib/script-parser.mjs";
 import { SOURCE_MAX_BYTES, sizeStop } from "./lib/source-bounds.mjs";
+import { pythonParser } from "./python-parser/python-parser.mjs";
+import { scriptParser } from "./script-parser/script-parser.mjs";
 
 // The parsers that load from the folder `dir`: { parsers }, the packages loaded by the read that needs them, `borrow`
 // run first when it is given; `given` the folder as named, `isTypedPath` whether the command line named it
-// (lib/script-parser.mjs).
+// (script-parser/script-parser.mjs).
 export function parsersFrom(dir, { given = null, isTypedPath = false, borrow = null } = {}) {
   const languageParsers = [
     { takes: isScript, read: (root, toRead) => scriptParser({ dir, given, isTypedPath, borrow }, root, toRead) },

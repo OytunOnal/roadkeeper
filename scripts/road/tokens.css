@@ -20,8 +20,9 @@
     --warn: #A24E11; /* active, flags, the unread line, the tabs' badge; the drawing's excepted edges; read on: ground, paper, chip, warn-soft; drawn on: ground, band, paper, chip, warn-soft */
     --warn-soft: #FAE4D4; /* warn's fill; a late card; the tabs' badge */
     --bad: #C2332B; /* the drawing's outward edges and counts; a bug's tag on the road; read on: ground, paper, chip; drawn on: ground, band, paper, chip */
-    --bad-hot: #E0261A; /* an outward edge under the pointer; drawn on: ground, band */
+    --bad-hot: #E0261A; /* an outward edge under the pointer; the structure plan page's breaks by the plan: the arrows it adds breaking a rule, their heads, and the borders of the boxes it turns red; drawn on: ground, band, paper */
     --planned: #7C8A83; /* planned and candidate markers, dashed; drawn on: ground */
+    --planned-change: #2F5FA8; /* the structure plan page's planned change: the borders of the boxes a plan adds or moves, the arrows it adds that keep to the rules and their heads, the seam mark; drawn on: ground, band, paper */
     --band: #E0DCD1; /* the drawing's alternate level band, decorative (the labels carry the level); the diagrams' clusters */
     --chip: #EEF1EC; /* the drawing's chips */
     --package: #EEF2EE; /* the drawing's package box */
@@ -47,6 +48,7 @@
       --bad: #DF857D;
       --bad-hot: #FF5A4A;
       --planned: #7F948A;
+      --planned-change: #8DB3EE;
       --band: #212C28;
       --chip: #2A3833;
       --package: #1F2D29;
@@ -69,6 +71,7 @@
     --bad: #DF857D;
     --bad-hot: #FF5A4A;
     --planned: #7F948A;
+    --planned-change: #8DB3EE;
     --band: #212C28;
     --chip: #2A3833;
     --package: #1F2D29;

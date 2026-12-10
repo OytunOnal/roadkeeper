@@ -7,7 +7,7 @@ import { basename, dirname, resolve } from "node:path";
 import { OBJECT_HASH, findProgram, git } from "./_git.mjs";
 import { repoRoot } from "./_hook.mjs";
 import { landsOn } from "./_judge-landing.mjs";
-import { GIT, gitCommand, prefixAssignments, readProgram } from "./_program-options.mjs";
+import { readGitCommand, readProgram } from "./_program-options.mjs";
 import { splitWords } from "./_shell.mjs";
 
 const GH = /^gh(?:\.exe)?$/i; // gh's name as a shell runs it
@@ -70,13 +70,11 @@ export function landingCommand(words) {
     const merge = rest[0] === "pr" && rest[1] === "merge" ? readMerge(rest.slice(2)) : rest[0] === "api" && readApiMerge(rest.slice(1));
     return merge ? { merge } : null;
   }
-  if (!GIT.test(name)) return null;
-  const assigned = prefixAssignments(words);
-  const { at, place, alias, command, rest: pushWords } = gitCommand(rest);
-  const fromEnv = new Map(assigned);
-  const where = { gitDir: place.gitDir ?? fromEnv.get("GIT_DIR"), workTree: place.workTree ?? fromEnv.get("GIT_WORK_TREE") };
-  if (alias || aliasAssigned(assigned)) return { alias: true, at, place: where };
-  return command === "push" ? { push: readPush(pushWords), at, place: where } : null;
+  const git = readGitCommand(words);
+  if (!git) return null;
+  const { at, where, command } = git;
+  if (git.alias || aliasAssigned(git.assigned)) return { alias: true, at, place: where };
+  return command === "push" ? { push: readPush(git.rest), at, place: where } : null;
 }
 
 // One git answer about the repository `repo` ({ cwd, opts }: the folder git runs in and its --git-dir and --work-tree),
@@ -187,3 +185,6 @@ export function placeOf(dir, where = {}) {
   const root = (workTree && repoRoot(workTree)) || (gitDir ? mainOf(repo) : repoRoot(dir));
   return { root, repo };
 }
+
+// Where a git command run from the folder `cwd` acts (placeOf), its -C folders `at` resolved in turn from there.
+export const placeAt = (cwd, at, where) => placeOf(at.reduce((dir, to) => resolve(dir, to), cwd), where);

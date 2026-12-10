@@ -1,5 +1,6 @@
 // @level main
-// Roadkeeper — The Road's entry, its one interface (ADR 0005): the page, the road model and the session-start line. It wires the page's sources
+// Roadkeeper — The Road's entry, its one interface (ADR 0005): the page, the road model, the session-start line, the
+// structure plan's page, the plugin's token file and the page cap. It wires the page's sources
 // and the tracker's issue search (infrastructure), the road model (domain), the page's HTML (presentation, through the page's entry, page/page.mjs) and
 // the structure module's Architecture tab part, and draws the page under its budget a size step at a time; everything
 // under lib/ and page/ is private.
@@ -15,9 +16,12 @@ import { issueSearch } from "./lib/issue-search.mjs";
 import { modelSources, pageSources, pageTokens } from "./lib/page-sources.mjs";
 import { roadModel as modelOf } from "./lib/road-model.mjs";
 import { onePagerName } from "./lib/issue-body.mjs";
-import { MAX_PAGE, roadHtml } from "./page/page.mjs";
+import { MAX_PAGE, roadHtml, structurePlanPageHtml } from "./page/page.mjs";
 
 export { sessionLine } from "./lib/session-line.mjs";
+
+// The page cap, which a drawing on a page The Road writes is drawn under (the structure plan's page)
+export { MAX_PAGE };
 
 const PAGE_BUDGET = 15.5 * 1024 * 1024; // a draw above this is redrawn at the next size step
 // found from this file, so every project's Road draws from the plugin's one design
@@ -35,6 +39,16 @@ function drawBySizeStep(view, structure) {
     if (last || Buffer.byteLength(html, "utf8") <= PAGE_BUDGET) return html;
   }
 }
+
+// The structure plan's page, from the plan's page the structure module drew ({ heading, cut, before, after },
+// structure.mjs's planPage), in the token file at `tokensPath`, the plugin's when not given: its HTML.
+export function structurePlanPage(page, { tokensPath = PLUGIN_TOKENS } = {}) {
+  return structurePlanPageHtml({ heading: page.heading, cut: page.cut, tokens: pageTokens(tokensPath), before: page.before, after: page.after });
+}
+
+// The plugin's token file, the one design every page Roadkeeper draws is in: { path, css }, `css` null when it cannot
+// be read.
+export const readPluginTokens = () => pageTokens(PLUGIN_TOKENS);
 
 // The road model of `snap`, the tracker snapshot, on `today` (YYYY-MM-DD), with the page's sources read from `root`
 // (lib/road-model.mjs). It carries the waiting threshold, `waiting.lateAfterDays`.

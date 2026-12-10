@@ -42,7 +42,7 @@ Done when 2-3 directions stand, each with its must-be-trues and a research verdi
 
 ## Phase 3: Grill
 
-Once the user picks a direction, call the Skill tool with `grilling` on it until **dry**: a round that changes nothing.
+Once the user picks a direction, call the Skill tool with `mattpocock-skills:grilling` on it until **dry**: a round that changes nothing.
 
 Beyond Phase 1's questions, each of these is grilled or deferred with a reason: who pays, and how much · audience size · how they find it · the deadliest assumption · what it will not do · data, legal and source-terms constraints · the planned waves. Every answer that rests on a belief adds a line to `docs/roadkeeper/assumptions.md`.
 

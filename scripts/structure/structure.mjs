@@ -1,7 +1,7 @@
 // @level main
 // Roadkeeper — the structure module's entry, its one interface (ADR 0005): the structure report, the edges structure.json
-// records, the stamp, the graph and its parsers, the Architecture tab's part of The Road's page, the plan's drawing and
-// check, and its file patterns' match. It wires the module's
+// records, the paths the map covers, the stamp, the graph and its parsers, the Architecture tab's part of The Road's page, the plan's drawing,
+// check and page, and its file patterns' match. It wires the module's
 // disk readers and parsers (infrastructure), its use cases and rules (application, domain) and its drawing
 // (presentation); everything under lib/ is private.
 //
@@ -23,6 +23,7 @@ import { architectureTab } from "./architecture-tab/architecture-tab.mjs";
 import { readBaseline } from "./lib/inner-levels-pure.mjs";
 import { STRUCTURE_UNREAD, diskLines, reportLines } from "./lib/report-lines.mjs";
 import { grouped } from "./lib/cut-lines.mjs";
+import { SOURCE } from "./lib/source-paths.mjs";
 
 // The structure report of the project at `root`: { declared, model, check, unread, lines, atop, diskUnread, failed }
 // (lib/structure-report.mjs). `snapshot`, the tracker snapshot or null, makes an exception due by its closed
@@ -65,6 +66,19 @@ export function recordedEdges(root) {
   const levelled = Object.keys(sm.fileLevels).filter((f) => sm.fileLevels[f]);
   return { recorded: true, edges, levelled, unread: lost ? `edges of ${GRAPH} not read: ${lost}; structure-check.mjs names them` : null };
 }
+
+// What the map at `root` covers, as its files stand: a test of a path from the root, with `/`, true for a source file
+// (SOURCE) or a file under a module structure.json records; none recorded when it cannot be read. Null where the
+// project holds no plain dependency-rules.md, the rules a map is drawn by.
+export function mapCoverage(root) {
+  const files = readStructureFiles(root);
+  if (files.why || files.md === null) return null;
+  const modules = files.js === null ? [] : structureModel(files.md, files.js).modules.map((m) => `${m.path}/`);
+  return (path) => SOURCE.test(path) || modules.some((m) => path.startsWith(m));
+}
+
+// The structure files' paths from a project's root: the dependency rules and the map.
+export { GRAPH as MAP_FILE, RULES as RULES_FILE } from "./lib/disk-reads.mjs";
 
 // What the stamp calls (lib/stamp-file.mjs), at `root`: the structure files and the disk's facts, and the disk-unread
 // lines refusing it, cut as the check cuts a group.
@@ -115,6 +129,7 @@ export { globMatch } from "./lib/path-match.mjs";
 // them, its own copy held to this one.
 export { SOURCE } from "./lib/source-paths.mjs";
 
-// The plan's drawing and check, from the plan's module (plan/plan.mjs): `planDraw(root, specPath)` and
-// `planCheck(root, specPath, basePath)`, each { lines, failed }.
-export { planCheck, planDraw } from "./plan/plan.mjs";
+// The plan's drawing, check and page, from the plan's module (plan/plan.mjs): `planDraw(root, specPath)` and
+// `planCheck(root, specPath, basePath)`, each { lines, failed }, and `planPage(root, specPath, cap)`, { page, lines,
+// failed }, its drawings under the page's `cap`.
+export { planCheck, planDraw, planPage } from "./plan/plan.mjs";

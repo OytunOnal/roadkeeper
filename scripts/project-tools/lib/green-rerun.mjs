@@ -22,16 +22,16 @@ function changeOf(adapters, root, tree) {
 
 // The tested tree's red run when it may rerun: { red } (green-stamp.mjs's redRun), or { refusal }, the line saying why
 // not (rerun-rule.mjs's rerunnable). `run`: { root, main, tree, tests, recordedEdges, adapters }, the worktree, its
-// main checkout, the tested tree, the tests' setup (test-run.mjs's testSetup; null: none), the structure module's
+// main checkout, the tested tree, the tests' setup (test-run.mjs's setUpTests; null: none), the structure module's
 // reading of structure.json's edges, and the git, green stamp, reader scan and test run calls the entry hands in.
 export function rerunnableRedRun({ root, main, tree, tests, recordedEdges, adapters }) {
   return rerunnable({
     red: tree ? adapters.redRun(main, tree) : null,
     shortTree: tree ? adapters.shortHash(tree) : "",
-    testFiles: () => (tests ? adapters.worktreeTests(tests) : []),
+    testFiles: () => (tests ? adapters.listWorktreeTests(tests) : []),
     change: () => changeOf(adapters, root, tree),
     readers: (files, changed) => {
-      const runLists = tests ? adapters.worktreeRunLists(tests) : [];
+      const runLists = tests ? adapters.listWorktreeRunLists(tests) : [];
       return adapters.changeReaders({ root, tests: files, changed, recordedEdges, runLists });
     },
   });

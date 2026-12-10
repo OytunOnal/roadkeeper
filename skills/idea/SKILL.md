@@ -11,7 +11,7 @@ Search the open issues: if one already covers it, add to that one instead; if it
 
 ## Refine it
 
-Call the Skill tool with `grilling` to understand, refine and sharpen the idea. Draw out, in the human's own words:
+Call the Skill tool with `mattpocock-skills:grilling` to understand, refine and sharpen the idea. Draw out, in the human's own words:
 
 - **What becomes possible** once it exists: this becomes the issue's title.
 - **Why it matters, and to whom:** this becomes the issue's Summary.

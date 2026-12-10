@@ -37,6 +37,17 @@ export function findFirstActive(...timelines) {
   return times.length ? Math.min(...times) : null;
 }
 
+// The slice's issues, by number, named as the window's line says them: each number after "#", joined by " or ".
+export const nameSliceIssues = (issues) => issues.map((n) => `#${n}`).join(" or ");
+
+// The window's sentence, from its slice's `issues` and the words of its `ending`: opened at the label, or, given the
+// `session` whose owner's message opened it, at that message; `session` null for the label.
+export function describeWindow({ issues, ending }, session) {
+  const named = nameSliceIssues(issues);
+  if (session === null) return `from the first active label of ${named} ${ending}`;
+  return `from the owner's last message before the first active label of ${named}, in ${session}, ${ending}`;
+}
+
 // Whether a page of the repository's events, newest first, reaches back before `start`.
 export const reachesBefore = (page, start) => page.some((e) => e.time < start);
 

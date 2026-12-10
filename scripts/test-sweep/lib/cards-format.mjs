@@ -1,9 +1,10 @@
 // @level presentation
 // Roadkeeper — the cards file's format as the sweep command's --help prints it, written from the fields, kinds and caps
-// the cards file is checked against (cards-file.mjs, the format's one home).
+// the cards file is checked against (cards-file.mjs, the format's one home; the path's cap, _shape.mjs's).
 
+import { PATH_CAP } from "../../_shape.mjs";
 import {
-  CARD_KINDS, DELETE, ID_CAP, INSIDE_DETAIL, MAX_CARDS, MAX_CASES, MOVE, PATH_CAP, REASON_CAP,
+  CARD_KINDS, DELETE, ID_CAP, INSIDE_DETAIL, MAX_CARDS, MAX_CASES, MOVE, REASON_CAP,
 } from "./cards-file.mjs";
 
 const quoted = (words) => words.map((w) => `"${w}"`).join(", "); // a list as the format says it
@@ -15,7 +16,7 @@ export const CARDS_FORMAT = `The cards file: one JSON array of 1 to ${MAX_CARDS}
             ${ID_CAP} characters: JS/TS, the describe names and its own name joined by " > "; Python, as pytest names it
             past the file; a case on one card only
   "kind"    one of ${quoted(CARD_KINDS)}
-  "reason"  why, in words, naming the seam and, for a repeat, the case it repeats; the page shows its first
+  "reason"  why, in words, naming the seam and, for a repeat, the case it repeats; the sweep keeps its first
             ${REASON_CAP.toLocaleString("en")} characters
   "change"  "${DELETE}", or "${MOVE}" for an ${INSIDE_DETAIL}
 A card: {"file": "tests/math.test.ts", "cases": ["adds zero"], "kind": "repeat", "reason": "adds checks the same sum at the same entry", "change": "delete"}`;

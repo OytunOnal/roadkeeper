@@ -34,7 +34,7 @@ Every rule here is a default. A rule that opens with a condition ("with a databa
 - A page's client code that counts or decides is a pure function, tested on its own.
 - Replaced code is deleted, never commented out; its callers move in the same change. No compatibility shims, no `// removed` comments.
 - A case for new behaviour, a bug fix's included, fails before its code; a guard case, which the code already holds, is exempt.
-- A refactor and a change of behaviour are separate changes.
+- A refactor and a change of behaviour are separate commits, held by whoever builds and merges them, never by a review of merged work.
 - A file a change touches leaves that change with no suppression or ceiling row: each suppressed breach fixed, and a file past the size limits brought under them.
 - Counted duplication is a finding, named with its count and its places, never a judgement call.
 
@@ -84,6 +84,6 @@ Changed code is held to these; case conventions stay the project's.
 
 ## Writing
 
-- Text an agent reads (a skill, a brief, a code comment, a message) is written and reviewed by the `writing-for-agents` skill: call the Skill tool with it.
+- Text an agent reads (a skill, a brief, a code comment, a message) is written and reviewed by the `mattpocock-skills:writing-for-agents` skill: call the Skill tool with it.
 - Words a page shows a person say what to do, in order: one verb per action, the place and tool named, each pronoun pointing at one thing, read once as a stranger.
 - A tool's message about a fault says, in its first line, the step that fixes it, naming the command to run or the file to change; what it found follows, and a fault it cannot name a step for says whose step it is.

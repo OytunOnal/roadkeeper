@@ -19,12 +19,12 @@ const LABEL = "reader-tests"; // the tool's lines start with it
 // line handed to `say`: a promise of the exit code, 0 listed or run green, 1 when a run case failed, 2 refused.
 // `matches(pattern, path)` the test-file pattern's reading; `recordedEdges(root)` the edges the project's structure.json
 // records: { recorded, edges, unread }, `recorded` whether they were read, `edges` each { from, to }, `unread` the line
-// saying what was not read, or null; `words` the lines the runs say (testSetup's); `adapters` the disk, git, reader
+// saying what was not read, or null; `words` the lines the runs say (setUpTests's); `adapters` the disk, git, reader
 // scan and test run calls the entry hands in.
 export async function readerTests({ dir, args, matches, recordedEdges, words, adapters }, say) {
-  const { testSetup, pathInside, onDisk, inLastCommit, uncommittedFiles } = adapters;
+  const { setUpTests, pathInside, onDisk, inLastCommit, uncommittedFiles } = adapters;
   const names = args.filter((a) => a !== RUN);
-  const setup = testSetup({ dir, matches, words });
+  const setup = setUpTests({ dir, matches, words });
   if (setup.refused) { say(`${LABEL}: ${setup.refused}`); return 2; }
   const paths = names.map((name) => pathInside(setup.root, name));
   const outside = names.find((n, k) => paths[k] === null);
@@ -42,7 +42,7 @@ export async function readerTests({ dir, args, matches, recordedEdges, words, ad
   }
   if (!changed.length) { say(`${LABEL}: no file named and no uncommitted change: name the files whose readers you want`); return 2; }
   if (setup.said) say(`${LABEL}: ${setup.said}`);
-  const [runLists, tests] = [adapters.worktreeRunLists(setup), adapters.worktreeTests(setup)];
+  const [runLists, tests] = [adapters.listWorktreeRunLists(setup), adapters.listWorktreeTests(setup)];
   const scan = adapters.changeReaders({ root: setup.root, tests, changed, recordedEdges, runLists });
   for (const line of scan.said) say(`${LABEL}: ${line}`);
   const sorted = [...scan.readers].sort((a, b) => (a.file < b.file ? -1 : 1));
@@ -50,7 +50,7 @@ export async function readerTests({ dir, args, matches, recordedEdges, words, ad
   const readers = sorted.map((r) => r.file);
   say(`${LABEL}: ${plural(scan.read, "test file")} read, ${plural(readers.length, "reader")} found`);
   if (!args.includes(RUN)) return 0;
-  const passes = !readers.length || (await adapters.testsStepRun(setup, say, readers)).passes;
+  const passes = !readers.length || (await adapters.runTestsStep(setup, say, readers)).passes;
   say(`${plural(readers.length, "reader test")} run; not the green`);
   return passes ? 0 : 1;
 }

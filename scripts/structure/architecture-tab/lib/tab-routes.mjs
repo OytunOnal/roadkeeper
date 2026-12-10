@@ -3,14 +3,16 @@
 // and declared relation between a view's placed boxes drawn as right-angle lines in the gaps between the boxes, its
 // corners rounded, by a cheapest path along the corridors between the boxes (tab-corridors.mjs; the search,
 // tab-route-search.mjs), each line on a lane of its own in each corridor (tab-lanes.mjs), the gaps widened where the
-// lanes lack room and the lines routed again. Where no path is found, or the draw's search steps run out, an arrow is
+// lanes lack room and the lines routed again; an arrow a plan adds drawn clean, straight or with one elbow, where its
+// boxes leave room (pickArrowPath). Where no path is found, or the draw's search steps run out, an arrow is
 // drawn as a curve from box to box, spread where curves share a box's side, and a relation as a straight line
 // (tab-layout.mjs). Pure.
 //
 // The page embeds each function here by its own source, in one scope with the entry's, the geometry's, the corridors',
 // the search's and the lanes'.
 
-import { buildCorridors, readNodeX, readNodeY } from "./tab-corridors.mjs";
+import { buildCorridors, growBoxes, measurePortSides, readNodeX, readNodeY, roundToHalfPixel } from "./tab-corridors.mjs";
+import { arrowKey } from "./tab-data.mjs";
 import { addExtras, placeRunsInLanes } from "./tab-lanes.mjs";
 import { drawArrowCurves, drawRelationStraight, layOutBoxes } from "./tab-layout.mjs";
 import { encodeState, findCheapestRouteOrNull, makeRouteSearch, readStateNode, readStateWay, takeStretch } from "./tab-route-search.mjs";
@@ -201,6 +203,66 @@ export function keepCorners(points) {
   }
   out.push(points[points.length - 1]);
   return out;
+}
+// pickArrowPath: the path arrow `p` (a view's line: from, to and their bands, rf and rt) draws in the layout `L`, its
+// routed path `drawn.routed` (routeLines'). An arrow a plan adds (`drawn.planned`, readPlannedMarks) is drawn clean,
+// taking no lane: one straight line where its two boxes face each other (placeFacingEndsOrNull); else one elbow from
+// one box's side into the other's top or bottom (placeElbowOrNull, either way round): the first whose every leg
+// passes no other box (crossesOtherBox). Where none does, and for every other arrow, its routed path.
+export function pickArrowPath(p, L, drawn) {
+  if (drawn.planned.arrows[arrowKey(p.from, p.to)] !== true) return drawn.routed;
+  var a = findEndSides(L, p.from, p.rf), b = findEndSides(L, p.to, p.rt), back = placeElbowOrNull(b, a);
+  var clean = [placeFacingEndsOrNull(a, b), placeElbowOrNull(a, b), back && back.reverse()].filter(function (corners) {
+    return corners && !corners.slice(1).some(function (c, k) { return crossesOtherBox([corners[k], c], p, L); });
+  })[0];
+  return clean ? drawRoundedPath(clean, makeRouteRules().round) : drawn.routed;
+}
+// findEndSides: box `id`'s place in the layout `L` and where an end in band `band` may sit on it (measurePortSides),
+// { P, sides }; null where the box is not placed.
+export function findEndSides(L, id, band) {
+  var P = L.P[id];
+  return P ? { P: P, sides: measurePortSides(L, P, { band: band, inset: makeRouteRules().inset }) } : null;
+}
+// placeFacingEndsOrNull: the two ends of a straight line from end `a`'s box to end `b`'s (findEndSides), [[x, y], [x,
+// y]], where their sides face: side by side, at a height both sides' ends may take (rows), `a`'s middle where `b`'s side
+// holds it; one above the other, at an x the upper box's bottom and the lower's top both take, the upper's bottom only
+// where it takes ends. Null where a box is not placed, they do not face or they share no such place.
+export function placeFacingEndsOrNull(a, b) {
+  if (!a || !b) return null;
+  var A = a.P, B = b.P, right = B.x >= A.x + A.w, down = B.y >= A.y + A.H, up = A.y >= B.y + B.H;
+  if (right || A.x >= B.x + B.w) {
+    var y = clampIntoSpanOrNull(a.sides.rows.mid, [Math.max(a.sides.rows.from, b.sides.rows.from), Math.min(a.sides.rows.to, b.sides.rows.to)]);
+    return y === null ? null : [[right ? A.x + A.w : A.x, y], [right ? B.x : B.x + B.w, y]];
+  }
+  var upper = down ? a.sides : b.sides, lower = down ? b.sides : a.sides, stacked = (down || up) && upper.bottom;
+  if (!stacked) return null;
+  var x = clampIntoSpanOrNull((down ? a.sides.under : a.sides.cols).mid, [Math.max(upper.under.from, lower.cols.from), Math.min(upper.under.to, lower.cols.to)]);
+  return x === null ? null : [[x, down ? A.y + A.h : A.y], [x, down ? B.y : B.y + B.h]];
+}
+// placeElbowOrNull: the corners of one elbow from end `a`'s box's side, at its middle, across to above or below end
+// `b`'s box, then into its top or bottom at its middle (findEndSides), [start, corner, end]: each leg at least two
+// corners long, so both corners round whole and the head has room; its bottom only where it takes ends, and the leg
+// across clear of its chip row. Null where a box is not placed or the boxes leave no such elbow.
+export function placeElbowOrNull(a, b) {
+  if (!a || !b) return null;
+  var A = a.P, B = b.P, least = 2 * makeRouteRules().round, y = roundToHalfPixel(a.sides.rows.mid), right = B.x >= A.x + A.w;
+  var down = y <= B.y - least, top = down ? b.sides.cols : b.sides.under, x = roundToHalfPixel(top.mid), side = right ? A.x + A.w : A.x;
+  var across = (right ? x - side : side - x) >= least, into = down || (b.sides.bottom && y >= B.y + B.H + least);
+  return across && into ? [[side, y], [x, y], [x, down ? B.y : B.y + B.h]] : null;
+}
+// clampIntoSpanOrNull: `v` moved into `span` ([from, to]) on the half pixel, or null where the span is empty.
+export function clampIntoSpanOrNull(v, span) {
+  return span[0] > span[1] ? null : roundToHalfPixel(Math.min(Math.max(v, span[0]), span[1]));
+}
+// crossesOtherBox: whether the straight leg between `ends` passes within the routing's margin of a placed box of the
+// layout `L` other than arrow `p`'s two (growBoxes).
+export function crossesOtherBox(ends, p, L) {
+  var x = [Math.min(ends[0][0], ends[1][0]), Math.max(ends[0][0], ends[1][0])], y = [Math.min(ends[0][1], ends[1][1]), Math.max(ends[0][1], ends[1][1])];
+  return growBoxes(L, makeRouteRules().margin).some(function (box) {
+    var other = box.id !== p.from && box.id !== p.to, acrossX = x[0] < box.span.x[1] && box.span.x[0] < x[1] + 1e-9, acrossY = y[0] < box.span.y[1] && box.span.y[0] < y[1] + 1e-9;
+    var inTheWay = other && acrossX && acrossY;
+    return inTheWay;
+  });
 }
 // drawRoundedPath: a right-angle path through `corners`, each corner rounded at `radius`, or less where a leg is short.
 export function drawRoundedPath(corners, radius) {

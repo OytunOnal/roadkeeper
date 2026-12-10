@@ -27,14 +27,13 @@
 // found on the PATH's absolute folders. Runs no green and writes nothing. A command it cannot read lets it pass, said on
 // stderr.
 
-import { resolve } from "node:path";
 import { branches, runShellHook } from "./_hook.mjs";
-import { currentBranch, landedCommits, landingCommand, placeOf } from "./_landing-commands.mjs";
+import { currentBranch, landedCommits, landingCommand, placeAt } from "./_landing-commands.mjs";
 import { judgeLanding } from "./_judge-landing.mjs";
 
 // One landing command judged from the folder `cwd`: its refusal, or null when it passes.
 function judged(tools, found, cwd) {
-  const place = placeOf((found.at ?? []).reduce((dir, to) => resolve(dir, to), cwd), found.place);
+  const place = placeAt(cwd, found.at ?? [], found.place);
   const { root } = place;
   const rules = root ? tools.landingRules(root) : null;
   const remote = found.push?.remote ?? "origin";

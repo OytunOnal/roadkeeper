@@ -26,6 +26,22 @@ _Avoid_: bootstrap, setup
 The run-forever mode: a report is classified, diagnosed against the promise it broke, offered as options, and fixed through a slice. Entry skill `/roadkeeper:steward`.
 _Avoid_: maintenance mode
 
+**Tidy-up**:
+The run that lands a milestone's close's upkeep: the owner types it after the critique and leaves; it reads the project's upkeep sources fresh, fixes and lands each item a written rule takes, each its own merge, landed in a batch on a green, and revertable alone, and leaves a page saying what landed, what was skipped and why, the skipped asked of the owner right after. Entry skill `/roadkeeper:tidy-up`.
+_Avoid_: night run, maintenance mode (Steward's), cleanup
+
+**Batch**:
+Up to 10 tidy-up items merged one by one on the run branch, each its own merge, and landed on the default branch together behind one green.
+_Avoid_: wave, group
+
+**Plan share**:
+The share of the owner's plan's weekly limit used, as Claude Code's status line reports it; a tidy-up run's page gives it at the run's start and end.
+_Avoid_: quota, usage percent
+
+**Plan reading**:
+One snapshot of the weekly limit window as Claude Code's status line reports it: its plan share and its reset time. A tidy-up run's record keeps one from its start and one from its end.
+_Avoid_: usage snapshot, rate-limit reading
+
 **Target project**:
 The repository a Roadkeeper run works on. Its record lives there and on its tracker, never in the Roadkeeper repository.
 _Avoid_: workspace, client project
@@ -77,7 +93,7 @@ An issue on a milestone, named by what becomes possible once it lands; it goes f
 _Avoid_: sprint, ticket (Pocock's word for the parts a spec is cut into)
 
 **Slice window**:
-The time from a slice's `active` label to when the slice gives it up or the next issue gets it, whichever comes first, or to now; every transcript of the project in that time belongs to the slice.
+The time from the owner's last message before a slice's first `active` label, in the session that added it, to when the slice gives the label up or the next issue gets it, whichever comes first, or to now; every transcript of the project in that time belongs to the slice.
 _Avoid_: range, span
 
 **Hook refusal**:
@@ -168,6 +184,14 @@ _Avoid_: channel, track, grid
 A line's own place across a corridor of the Architecture drawing: the runs that overlap along one corridor each take a lane, a fixed spacing apart about the corridor's line, so no two lines lie on one another; a gap between boxes widens to the lanes it carries, and one an earlier pass widened can stay wider.
 _Avoid_: track, slot, offset
 
+**Still drawing**:
+The Architecture drawing's mode on a slice's plan page: every arrow among its boxes shown, pan and zoom kept; nothing opens, selects or toggles, and an arrow's tip names its two ends only. The Road's tab keeps the explorable drawing.
+_Avoid_: static view, read-only mode
+
+**Joint**:
+The plan page's two still drawings joined as one picture: the after side laid out first and the before side drawn at its places, one size and one view for both, one bar of −, + and Fit above them, and a drag or a zoom on either moving both.
+_Avoid_: sync, link, pair
+
 ### Structure
 
 **Structured project**:
@@ -252,6 +276,10 @@ _Avoid_: shell rules, one-command rule
 The project's whole check passing on one tree: every suite, the check command and the plugin check, in one run or after one rerun; a tree differing from a stamped one only in files no step reads runs its doc tests alone. Nothing is merged that is not green.
 _Avoid_: CI, test run
 
+**Check after the merges**:
+What proves the merged tree once the builders' branches are merged: `same-cases` over the suites reading each file the builders moved or deleted, then the whole green, run by the session on the integration branch's tip.
+_Avoid_: final green, post-merge check
+
 **Red run**:
 The record a green that went red keeps for its tree: the test files it failed, or the step that went red, and whether the tree's one rerun has run.
 _Avoid_: red record, failed green
@@ -263,6 +291,10 @@ _Avoid_: retry, second green
 **Green stamp**:
 The record of a tree that ran green, shared by every worktree of a clone, so neither a green run nor a merge tests a stamped tree again.
 _Avoid_: stamp alone (the structure stamp's word)
+
+**Shape run**:
+A green a review runs on a scratch project it laid under `.run/` to see a rule fire; never the slice's green.
+_Avoid_: fake green, test green
 
 **Tested tree**:
 The tree a green runs on: the last commit's with nothing uncommitted, else the one committing all of it would make. Its green stamp is named by it. The newest are kept, so a later comparison can read one never committed.
@@ -316,11 +348,11 @@ A test case's handle, the first word of its name, saying what it checks: named i
 _Avoid_: case number, test code
 
 **Test sweep**:
-The milestone close's read of a project's suite for cases of the five kinds, laid out as cards with their coverage lines for the human's pick.
+The milestone close's read of a project's suite for cases of the five kinds, written as cards, each with the lines only its cases reach, for tidy-up's builders.
 _Avoid_: test audit, suite cleanup
 
 **Card** (test sweep):
-One finding of the test sweep: a test file's cases, their kind, the reason, and the change it proposes, a deletion or a move to the entry, shown with its coverage line. The cards of one sweep, together, are its cards file.
+One finding of the test sweep: a test file's cases, their kind, the reason, and the change it proposes, a deletion or a move to the entry, given with its lines. The cards of one sweep, together, are its cards file.
 _Avoid_: finding row, ticket
 
 **Reach**:
@@ -332,8 +364,16 @@ A named piece of a test's script, run in node on a case's data, whose printed re
 _Avoid_: runner (the helper that starts it), snippet, inline script
 
 **Unknown case**:
-A case of a test run that also reported a failure belonging to no file it ran, in a file that failure's text names, or in any file of the run when it names none of the files holding cases; or a case of a run that ended in failure, by its exit or its time limit, though every case it reported passed or was skipped; or a case of a file whose own run, alone, reported such a failure: nothing proves its outcome, so it is neither red nor green.
+A case of a test run that also reported a failure belonging to no file it ran, in a file that failure's text names, or in any file of the run when it names none of the files holding cases; or a case of a run that ended in failure, by its exit or its time limit, though every case it reported passed or was skipped; or a case of a file whose own run, alone, reported such a failure; or a case of a test file whose run met an early stop: nothing proves its outcome, so it is neither red nor green.
 _Avoid_: crashed case, skipped
+
+**Early stop**:
+A test file's run ended before its last case by the program's own exit call: its process ran `process.exit`, or a Roadkeeper suite called `sys.exit` before `finish()`. The cases read from that run are unknown.
+_Avoid_: early exit, partial run
+
+**Exit watch**:
+The module Roadkeeper loads into each Node process of a test run it starts, through `NODE_OPTIONS`, beside the project's own: it records each `process.exit` call in a file of the run, so an early stop is found and named by its test file's line.
+_Avoid_: exit hook, exit wrapper
 
 **Ceiling**:
 Of a code file past the size limits: its lines and characters as recorded when the limits came. The file may not pass either, and leaves the record once under both limits.

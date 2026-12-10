@@ -8,7 +8,7 @@
 import { plural } from "../../../_text.mjs";
 import { moduleCountWords } from "../../lib/module-count-words.mjs";
 import { innerPastCount, mixedOf, rootFileCount, severalRootFiles } from "./tab-counts.mjs";
-import { drawsRed, MARK } from "./tab-data.mjs";
+import { arrowKey, drawsRed, MARK } from "./tab-data.mjs";
 
 // reviewPointWords: the held points as the page says them, the day first: `2026-12-01 · v0.9`; '' for none.
 export function reviewPointWords(held) {
@@ -25,6 +25,10 @@ export function foldLines(lines, more, max) {
 // dependencyWords: `n` dependencies, one file using another counted once a pair and kind, in the page's one word.
 export function dependencyWords(n) {
   return plural(n, 'dependency', 'dependencies');
+}
+// filesLeftOutWords: a box's note on its `n` dependencies on files the drawing leaves out.
+export function filesLeftOutWords(n) {
+  return dependencyWords(n) + ' with files not drawn';
 }
 // moduleCardLines: a module's interface — its entry's exported names, counted past the room and past what the page
 // shipped; with none shipped, its entry file's name, and the names over the cap said.
@@ -85,7 +89,8 @@ export function cycleLines(cy, cycles) {
 }
 // pageOf: what the client's words and boxes read, built once from the view's data `V`, its drawing (`D`, drawingOf) and
 // the page's sizes (`look`): the tree, the modules by path, each file's declarations and how many of them, and of its
-// exported ones, were cut, and the level names in index order.
+// exported ones, were cut, and the level names in index order; a still drawing's words by module, dependencies on
+// files left out by module and planned marks (architecture-tab.mjs, readPlannedMarks), none for the tab's.
 export function pageOf(V, D, look) {
   var mods = Object.create(null), decl = Object.create(null), declCut = Object.create(null), declExCut = Object.create(null), names = [], mixed = mixedOf(V);
   V.modules.forEach(function (m) { mods[m.p] = m; });
@@ -94,7 +99,35 @@ export function pageOf(V, D, look) {
   return {
     N: D.tree.N, kids: D.tree.kids, rows: D.rows, none: D.none, node: D.node, mods: mods, mixed: mixed, decl: decl, declCut: declCut, declExCut: declExCut,
     names: names, rings: V.rings, kinds: V.kinds, declKinds: V.declKinds, cycles: V.cycles, look: look,
+    moduleWords: Object.assign(Object.create(null), V.moduleWords), filesLeftOut: Object.assign(Object.create(null), V.filesLeftOut), planned: readPlannedMarks(V.planned),
   };
+}
+// readPlannedMarks: the drawing's planned marks (`planned`, architecture-tab.mjs's: { boxes, arrows, entryBreaks,
+// seams, markedBefore }) as lookups: boxes and seams by box id, arrows by their key (arrowKey), and the planned arrows
+// breaking the entry rule by their key to their mark; markedBefore, the boxes red and orange before the plan (red and
+// orange, each by box id), or null where the drawing is not a plan's after side; empty for none.
+export function readPlannedMarks(planned) {
+  var p = planned || {}, marks = { boxes: Object.create(null), seams: Object.create(null), arrows: Object.create(null), entryBreaks: Object.create(null), markedBefore: null };
+  (p.boxes || []).forEach(function (id) { marks.boxes[id] = true; });
+  (p.seams || []).forEach(function (id) { marks.seams[id] = true; });
+  (p.arrows || []).forEach(function (a) { marks.arrows[arrowKey(a[0], a[1])] = true; });
+  (p.entryBreaks || []).forEach(function (a) { marks.entryBreaks[arrowKey(a[0], a[1])] = a[2]; });
+  if (p.markedBefore) {
+    marks.markedBefore = { red: Object.create(null), orange: Object.create(null) };
+    ['red', 'orange'].forEach(function (k) { (p.markedBefore[k] || []).forEach(function (id) { marks.markedBefore[k][id] = true; }); });
+  }
+  return marks;
+}
+// isNewBreak: whether box `x` (boxOf's: id, red, orange), red or orange on a plan's after side, was not so before the
+// plan (`planned`, readPlannedMarks); never on a drawing that is not a plan's after side.
+export function isNewBreak(x, planned) {
+  var before = planned.markedBefore;
+  if (before === null) return false;
+  return Boolean((x.red && before.red[x.id] !== true) || (x.orange && before.orange[x.id] !== true));
+}
+// seamMarkWords: the mark after a box's title when a plan names a seam on it
+export function seamMarkWords() {
+  return '◇ seam';
 }
 // markClass: the class a mark draws in — outward and due red, excepted orange, none for the rest.
 export function markClass(mark) {

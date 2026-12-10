@@ -1,7 +1,9 @@
 // @level infrastructure
 // Roadkeeper — what the landing check and a green's rerun ask git of the remote's default branch: its remote-tracking
-// ref, whether it already holds a commit, and the merge base with it; and the plugin's green a landing refusal names.
+// ref ("" when the clone holds none or git fails; an answer git gave kept for the process's life), whether it already
+// holds a commit, and the merge base with it; and the plugin's green a landing refusal names.
 
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { git, gitWithin } from "../../_git.mjs";
 import { listingLimit } from "./commit-tree.mjs";
@@ -10,15 +12,37 @@ const GREEN = fileURLToPath(new URL("../../green.mjs", import.meta.url)); // the
 // what every refusal ends on: the plugin's green and where to run it
 export const RUN_GREEN = `run \`node "${GREEN}"\` in the worktree holding it, then try again`;
 
-// One git answer in the worktree, or "" when git fails.
-const ask = (root, args) => { try { return git(args, root); } catch { return ""; } };
+// the exit code of git saying no: `check-ref-format` refusing a name, `rev-parse --verify -q` finding no ref
+const SAID_NO = 1;
+// the worktree's folder as the system spells it and the ref asked → remoteHome's answer, for this process's life
+const keptRemoteHomes = new Map();
 
-// The remote-tracking ref of the remote `remote`'s default branch `home`, or "" when the remote's name can hold none or
-// the clone holds none.
+// One git answer in the worktree: "" when git says no (SAID_NO), null when git fails otherwise (not run, timed out).
+function askOrNull(root, args) {
+  try { return git(args, root); } catch (e) { return e.status === SAID_NO ? "" : null; }
+}
+
+// remoteHome's answer asked of git: the ref, "" when git says the name can hold none or the clone holds none, null when
+// git failed.
+function askRemoteHome(root, ref) {
+  const printed = askOrNull(root, ["check-ref-format", "--print", ref]);
+  if (printed !== ref) return printed === null ? null : "";
+  const held = askOrNull(root, ["rev-parse", "--verify", "-q", ref]);
+  if (held === null) return null;
+  return held ? ref : "";
+}
+
+// The remote-tracking ref of the remote `remote`'s default branch `home`, or "" when the remote's name can hold none, the
+// clone holds none, or git fails. Asked once a process for each worktree and ref; a failure is never kept.
 export function remoteHome(root, remote, home) {
+  if (!remote) return "";
   const ref = `refs/remotes/${remote}/${home}`;
-  const valid = remote && ask(root, ["check-ref-format", "--print", ref]) === ref;
-  return valid && ask(root, ["rev-parse", "--verify", "-q", ref]) ? ref : "";
+  const key = `${resolve(root)}\n${ref}`;
+  if (keptRemoteHomes.has(key)) return keptRemoteHomes.get(key);
+  const said = askRemoteHome(root, ref);
+  if (said === null) return "";
+  keptRemoteHomes.set(key, said);
+  return said;
 }
 
 // Whether the remote-tracking ref already holds the commit: it has landed before. The walk grows with the history, under

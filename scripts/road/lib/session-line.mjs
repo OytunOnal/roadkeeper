@@ -43,7 +43,7 @@ function makeSentence(road, source, wording) {
   if (source) said.push(source);
   // the version as the pattern reads it from the title, so no title text reaches the session
   if (current && current.readyToClose) said.push(`${versionOf(current.title) || "the current milestone"}: every slice closed, ready to close`);
-  if (untriaged.length) said.push(`${plural(untriaged.length, "issue")} untriaged (${numbers(untriaged)}): ${wording.runs} /triage`);
+  if (untriaged.length) said.push(`${plural(untriaged.length, "issue")} untriaged (${numbers(untriaged)}): ${wording.runs} /mattpocock-skills:triage`);
   if (waiting.open.length) said.push(makeWaitClause(waiting, wording));
   if (waiting.setAside.length) said.push(makeAsideClause(waiting.setAside, { more: waiting.open.length > 0 }));
   if (due.length) said.push(`${plural(due.length, "metric reading is", "metric readings are")} due (${nounFor(due.length, "row")} ${due.slice(0, SHOWN).join(", ")}): call steward with no report`);

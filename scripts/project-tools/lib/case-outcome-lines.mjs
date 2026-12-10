@@ -1,7 +1,7 @@
 // @level presentation
 // Roadkeeper — test cases' lines, as the tools show them (case-outcomes.mjs): their outcomes counted, listed by file,
-// and a changed case named with why on each tree it failed, went unknown or was skipped. Text from the run is shown with
-// its controls replaced, cut.
+// a changed case named with why on each tree it failed, went unknown or was skipped, and a file stopped early said.
+// Text from the run is shown with its controls replaced, cut.
 
 import { controlsReplaced, cutAt, plural, readerLines } from "../../_text.mjs";
 import { OUTCOMES_WITH_DETAIL, UNKNOWN, outcomesOf } from "./case-outcomes.mjs";
@@ -27,11 +27,15 @@ function caseLines(c) {
   return [`  ${c.outcome} ${shown(c.name)}`, ...detail.map((l) => DETAIL_INDENT + controlsReplaced(l))];
 }
 
-// A file's line: its name, and the crash its cases are unknown by.
+// A crash's text from the run as a line shows it: cut at DETAIL_SHOWN, its controls replaced.
+export const showCrashText = (text) => controlsReplaced(cutAt(text, DETAIL_SHOWN));
+
+// A file's line: its name, and the crash or early stop its cases are unknown by.
 function fileLine(file, inFile) {
   const crashed = inFile.find((c) => c.outcome === UNKNOWN);
   const name = shown(file) || "(no file named)";
-  return crashed ? `${name}: crashed, its cases unknown: ${controlsReplaced(crashed.detail.slice(0, DETAIL_SHOWN))}` : name;
+  if (crashed?.stopped) return `${name}: stopped early, its cases unknown`;
+  return crashed ? `${name}: crashed, its cases unknown: ${showCrashText(crashed.detail)}` : name;
 }
 
 // The cases' lines, under their files' lines in the order each file came first.
@@ -42,6 +46,35 @@ export function listedByFile(cases) {
     byFile.get(c.file).push(c);
   }
   return [...byFile].flatMap(([file, inFile]) => [fileLine(file, inFile), ...inFile.flatMap(caseLines)]);
+}
+
+// The words counting a stopped file's cases read, all unknown.
+const sayUnknownCount = (count, name) =>
+  (count === 1 ? `the 1 case read from ${name} is unknown` : `the ${count} cases read from ${name} are unknown`);
+
+// What says a test file stopped early (early-stops.mjs' stop { file, code, testLine, callPlace }, `count` the cases
+// read from it): { step, found }, `step` the test file's line to change, else the call's own place, else the file
+// alone; `found` what stopped it.
+export function sayStop({ file, code, testLine, callPlace, count }) {
+  const name = shown(file), unknown = sayUnknownCount(count, name);
+  if (testLine) return {
+    step: `change ${name}:${testLine} so the case there runs the code calling process.exit in a child process, or so that code returns instead`,
+    found: `${name} called process.exit(${code}) at line ${testLine} and stopped before its last case; ${unknown}` };
+  if (callPlace) {
+    const place = `${shown(callPlace.path)}:${callPlace.line}`;
+    return {
+      step: `change ${place} so its process.exit call no longer runs under ${name}'s cases: make that code return, or start it in a child process`,
+      found: `${name} stopped before its last case: process.exit(${code}) ran at ${place}, outside any line of ${name}; ${unknown}` };
+  }
+  return {
+    step: `find the code under ${name}'s cases that calls process.exit and make it return, or start it in a child process`,
+    found: `${name} stopped before its last case: process.exit(${code}) ran with no line of ${name} on its stack; ${unknown}` };
+}
+
+// The two lines saying a test file stopped early (sayStop), the step first, each starting with `label`.
+export function listStopLines(stop, label) {
+  const { step, found } = sayStop(stop);
+  return [`${label}: ${step}`, `${label}: ${found}`];
 }
 
 const said = (outcomes) => outcomes.join(" ") || "none";

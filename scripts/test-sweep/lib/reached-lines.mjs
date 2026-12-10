@@ -1,7 +1,7 @@
 // @level domain
 // Roadkeeper — a reach (GLOSSARY.md), the lines of the project's code a run reached, and what a run lost against
 // another: a Reach, a Map of a file's path from the root to the Set of its line numbers reached. V8's ranges are read
-// into lines by v8-reached-lines.mjs; a reach is said by format-reach.mjs.
+// into lines by v8-reached-lines.mjs; a reach is said by format-card-lines.mjs.
 
 // A reach: a Map of a file's path from the root to the Set of its line numbers reached, `add` joining lines into it.
 export class Reach extends Map {

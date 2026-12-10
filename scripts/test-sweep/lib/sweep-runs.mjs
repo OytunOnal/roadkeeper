@@ -6,41 +6,60 @@
 // cards. A line the whole run reached and a left-out run did not is lost: a card's own lines are those lost without its
 // cases alone, every carded case of the file for a file of one card; a line lost only without them all is the file's,
 // said once for it. A line another test file's whole run reached is dropped from both: what is left only those
-// cases reach in the whole suite. A run keeping no case is not run: it reaches nothing, as the file deleted would.
+// cases reach in the whole suite. A run keeping no case is not run: it reaches nothing, as the file deleted would. A
+// run that stopped its file early or crashed refuses the sweep, the step first, naming the run: no card rests on it.
 
+import { nounFor, shownName } from "../../_text.mjs";
 import { joinReaches, linesLost, Reach } from "./reached-lines.mjs";
 
+export const LABEL = "test-sweep"; // each line the sweep says starts with it
 // the fix when a left-out run ran a case it was given to leave out
 const CASES_NOT_CHOSEN = "make `runCases` in docs/roadkeeper/commands.json run only the cases its {case} arguments "
   + "name: its run of a test file ran a case it was to leave out";
+
+// The words naming the test file's whole run.
+const nameWholeRun = (file) => `${shownName(file)}'s whole run`;
+
+// The words naming the test file's run without the cases of the cards numbered `cards`.
+const nameRunWithout = (file, cards) =>
+  `${shownName(file)}'s run without ${nounFor(cards.length, "card")} ${cards.join(", ")}'s cases`;
+
+// The lines refusing the sweep when a run (coveredRun's) stopped its file early or crashed, the step first, naming the
+// run (nameWholeRun's or nameRunWithout's `name`); none when it finished.
+function listRunEndRefusal({ stop, crash }, name) {
+  if (stop) return [`${LABEL}: ${stop.step}, then run the sweep again: ${name} stopped early`, `${LABEL}: ${stop.found}`];
+  if (!crash) return [];
+  return [`${LABEL}: fix the crash in ${name}, then run the sweep again`, `${LABEL}: ${name} crashed: ${crash.found}`, ...crash.lastLines];
+}
 
 // What the coverage readers read of a run in `folder`, each skipped data file said: { reach, unread }, `reach` what
 // they read joined, `unread` what the readers that could not read their code say (coverage-readers.mjs's `unread`).
 function readRunCoverage(sweep, folder, name) {
   const readings = sweep.folders.read(folder);
-  for (const r of readings.filter((x) => x.skipped)) sweep.say(`test-sweep: ${r.skipped} of ${r.name}'s coverage files, sources or script URLs in run ${name} not read: over the cap, not its data or naming no file`);
+  for (const r of readings.filter((x) => x.skipped)) sweep.say(`${LABEL}: ${r.skipped} of ${r.name}'s coverage files, sources or script URLs in run ${name} not read: over the cap, not its data or naming no file`);
   return { reach: joinReaches(readings.map((r) => r.reached)), unread: readings.map((r) => r.unread).filter(Boolean) };
 }
 
 // One run of the test file under every coverage reader by `start` (the project tools' runWhole or runKeeping), in the
-// folder `name` names under the work folder, removed once read: a promise of { ran, cases, reach, unread }, its cases
-// those of the file.
+// folder `name` names under the work folder, removed once read: a promise of { ran, cases, stop, crash, reach, unread },
+// its cases those of the file, `stop` and `crash` the project tools' read of how the run ended.
 async function coveredRun(sweep, start, { file, keep, name }) {
   const { run, folder } = sweep.folders.make({ file, keep, name });
   try {
-    const { ran, cases } = await start(run);
-    return { ran, cases: cases.filter((c) => c.file === file), ...readRunCoverage(sweep, folder, name) };
+    const { ran, cases, stop, crash } = await start(run);
+    return { ran, cases: cases.filter((c) => c.file === file), stop, crash, ...readRunCoverage(sweep, folder, name) };
   } finally {
     sweep.folders.remove(folder);
   }
 }
 
-// The test file run whole under every coverage reader (coveredRun): a promise of { ran, cases, reach, unread }.
+// The test file run whole under every coverage reader (coveredRun): a promise of { ran, cases, stop, crash, reach,
+// unread }.
 const wholeRun = (sweep, { file, name }) => coveredRun(sweep, sweep.runs.runWhole, { file, name });
 
 // The test file run keeping only the case ids `keep` (coveredRun); none kept runs nothing and reaches nothing.
 async function keepingRun(sweep, { file, keep, name }) {
-  if (!keep.length) return { ran: null, cases: [], reach: new Reach(), unread: [] };
+  if (!keep.length) return { ran: null, cases: [], stop: null, crash: null, reach: new Reach(), unread: [] };
   return coveredRun(sweep, sweep.runs.runKeeping, { file, keep, name });
 }
 
@@ -52,11 +71,24 @@ async function suiteRuns(sweep, cardedFiles) {
   return new Map(files.map((file, k) => [file, wholes[k]]));
 }
 
-// The lines the whole run lost when the file ran without `leftOut` (a Set of case ids): a promise of { lost } or
-// { refused }, when the run ran one of them anyway. `whole`: wholeRun's, `ids` every case id it read.
-async function lostWithout(sweep, { file, whole, ids, leftOut, name }) {
+// The lines refusing the sweep for the first whole run (suiteRuns') that stopped its file early or crashed: {
+// refusedLines }, else null.
+function findEndedWhole(wholes) {
+  for (const [file, whole] of wholes) {
+    const lines = listRunEndRefusal(whole, nameWholeRun(file));
+    if (lines.length) return { refusedLines: lines };
+  }
+  return null;
+}
+
+// The lines the whole run lost when the file ran without `leftOut` (a Set of case ids), the cases of the cards
+// numbered `cards`: a promise of { lost }, or { refusedLines } when it stopped its file early or crashed, or ran one
+// of them anyway. `whole`: wholeRun's, `ids` every case id it read.
+async function lostWithout(sweep, { file, whole, ids, leftOut, cards, name }) {
   const left = await keepingRun(sweep, { file, keep: ids.filter((id) => !leftOut.has(id)), name });
-  if (left.cases.some((c) => leftOut.has(c.id))) return { refused: CASES_NOT_CHOSEN };
+  const ended = listRunEndRefusal(left, nameRunWithout(file, cards));
+  if (ended.length) return { refusedLines: ended };
+  if (left.cases.some((c) => leftOut.has(c.id))) return { refusedLines: [`${LABEL}: ${CASES_NOT_CHOSEN}`] };
   return { lost: linesLost(whole.reach, left.reach) };
 }
 
@@ -70,28 +102,29 @@ function findUnreadCase(fileCards, ids) {
 }
 
 // Each card's own lines lost when several cards share the file: a promise of { alone, shared }, `alone` the cards'
-// reaches in their order, `shared` what only all of them together reached, or { refused }. `file`: { file, whole, ids,
-// lostAll, index }.
+// reaches in their order, `shared` what only all of them together reached, or { refusedLines }. `file`: { file, whole,
+// ids, lostAll, index }.
 async function narrowToCards(sweep, file, fileCards) {
   const alone = [];
   for (const card of fileCards) {
-    const without = await lostWithout(sweep, { ...file, leftOut: new Set(card.cases), name: `file-${file.index}-without-card-${card.number}` });
-    if (without.refused) return without;
+    const leftOut = new Set(card.cases);
+    const without = await lostWithout(sweep, { ...file, leftOut, cards: [card.number], name: `file-${file.index}-without-card-${card.number}` });
+    if (!without.lost) return without;
     alone.push(linesLost(without.lost, new Reach(), file.lostAll));
   }
   return { alone, shared: linesLost(file.lostAll, joinReaches(alone)) };
 }
 
 // The lines one test file's cards lost: a promise of { alone, shared } (narrowToCards'), or { fault: { card, what } }
-// or { refused }. `whole`: wholeRun's run of the file.
+// or { refusedLines }. `whole`: wholeRun's run of the file.
 async function fileLost(sweep, { file, index, whole }, fileCards) {
   if (!whole.cases.length) return { fault: { card: fileCards[0].number, what: `its file's run read no case (${whole.ran.why || "exit 0"})` } };
   const ids = [...new Set(whole.cases.map((c) => c.id))];
   const unread = findUnreadCase(fileCards, ids);
   if (unread) return { fault: unread };
-  const leftOut = new Set(fileCards.flatMap((c) => c.cases));
-  const all = await lostWithout(sweep, { file, whole, ids, leftOut, name: `file-${index}-without-all` });
-  if (all.refused) return all;
+  const [leftOut, cards] = [new Set(fileCards.flatMap((c) => c.cases)), fileCards.map((c) => c.number)];
+  const all = await lostWithout(sweep, { file, whole, ids, leftOut, cards, name: `file-${index}-without-all` });
+  if (!all.lost) return all;
   if (fileCards.length === 1) return { alone: [all.lost], shared: new Reach() };
   return narrowToCards(sweep, { file, whole, ids, lostAll: all.lost, index }, fileCards);
 }
@@ -101,7 +134,7 @@ const otherFilesReach = (wholes, file) => joinReaches([...wholes].filter(([other
 
 // One test file's cards' coverage in the whole suite: a promise of { coverage, shared }, each card's { alone, unread }
 // in the cards' order and the file's lines only its cards together reached, a line another test file reached dropped
-// from both; or { fault } or { refused }.
+// from both; or { fault } or { refusedLines }.
 async function fileCoverage(sweep, { file, index, wholes }, fileCards) {
   const whole = wholes.get(file);
   const lost = await fileLost(sweep, { file, index, whole }, fileCards);
@@ -115,12 +148,15 @@ async function fileCoverage(sweep, { file, index, wholes }, fileCards) {
 // { coverage, shared }, `coverage` each card's { alone, unread } (a reach, and what the readers say) in the cards'
 // order, `shared` each file's lines only its cards together reached, { file, lines }, for a file whose cards
 // share some; or { fault: { card, what } }, a card naming a case its file's run did not read, or whose file's run read
-// none; or { refused }, the line saying how to fix the commands file. `sweep`, the adapters it calls: { runs, folders, say },
-// `runs` the project tools' testFileRuns, `folders` the run folders the runs write in (open-run-folders.mjs's
+// none; or { refusedLines }, the lines refusing the sweep, each starting with LABEL: the step fixing the commands file
+// when a run ran a case it was to leave out, or, step first, which run stopped its file early or crashed
+// (listRunEndRefusal). `sweep`, the adapters it calls: { runs, folders, say }, `runs` the project tools' testFileRuns, `folders` the run folders the runs write in (open-run-folders.mjs's
 // openRunFolders), `say` what takes each line said.
 export async function sweepCoverage(sweep, cards) {
   const files = [...new Set(cards.map((c) => c.file))];
   const wholes = await suiteRuns(sweep, files);
+  const ended = findEndedWhole(wholes);
+  if (ended) return ended;
   const byCard = new Map();
   const shared = [];
   for (const [index, file] of files.entries()) {

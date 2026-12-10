@@ -2,7 +2,7 @@
 // @level main
 // Roadkeeper — the Shell block (PreToolUse hook on Bash and PowerShell, scripts/hooks.json): refuses the shell forms the
 // Shell block every brief opens with rules out (skills/slice/references/briefing.md, Every brief), each in fixed words
-// naming the form that works (exit 2, one line on stderr; the command is never quoted):
+// opening with the form that works (exit 2, one line on stderr; the command is never quoted):
 // - an interpreter given its program inline: node's `-e`, `-p`, `--eval`, `--print`; python's `-c`, alone or in a cluster;
 // - an interpreter reading its program from stdin that is a heredoc or here-string, or a pipe whose left side holds one,
 //   a PowerShell here-string (`@'…'@`, `@"…"@`) among them;
@@ -16,7 +16,7 @@
 // A command's forms are judged before the chain, so a chain holding one says that form. Its program is found past
 // assignments, shell keywords and the programs that run the next word (`command`, `env`, …), whatever its path or `.exe`;
 // the interpreters are python, python3, python3.N, py and node.
-// Lets pass: one command, whatever its options and redirections (`git show <rev>:<path> > <file>`, `git show <commit>
+// Lets pass: one command, whatever its options and redirections (`git show <rev>:./<path> > <file>`, `git show <commit>
 // --output=<file>`, `python x.py <<EOF`, a heredoc feeding no interpreter's program); any tool but Bash and PowerShell.
 // How a command is read, and what that reading leaves outside (and so lets pass), is `shellCommands` in scripts/_shell.mjs;
 // each command's options are read by scripts/_shell-block-reading.mjs, and judged by scripts/_judge-command-line.mjs.

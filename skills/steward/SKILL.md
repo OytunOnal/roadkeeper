@@ -3,7 +3,7 @@ name: steward
 description: "Run Roadkeeper's Steward on a report about a live project: a user's message, a critique finding, a metric, a relayed report, or the human's own observation. With no report, read the metrics that are due."
 ---
 
-You run **Steward** on the project in the current directory, once genesis has handed it over at v1. Every report enters here; issues on the tracker go through `/triage` first, which the human runs.
+You run **Steward** on the project in the current directory, once genesis has handed it over at v1. Every report enters here; issues on the tracker go through `/mattpocock-skills:triage` first, which the human runs.
 
 A report is **evidence about a promise**: a line in the one-pager, a user story in a spec, a metric's target. The question is always: **which promise, which sentence, and what would have kept it?**
 
@@ -12,7 +12,7 @@ An idea the human voices goes to `idea`.
 ## 0. No report
 
 1. Read the metrics that are due (`references/metrics.md`).
-2. When the tracker has issues no one has triaged, ask the human to run `/triage`.
+2. When the tracker has issues no one has triaged, ask the human to run `/mattpocock-skills:triage`.
 
 ## 1. Classify
 
@@ -26,7 +26,7 @@ Read the whole report first; one report may carry two findings.
 
 ## 2. Diagnose
 
-1. Reproduce it: call the Skill tool with `diagnosing-bugs`.
+1. Reproduce it: call the Skill tool with `mattpocock-skills:diagnosing-bugs`.
 2. **Which promise, which sentence.** Quote the line that governs it. If none does, list the files you read before saying so.
 3. **The mechanism.** Why did the promise as written let it happen? Common ones:
    - a check keyed to a surface feature (a substring, a word count) instead of a declared kind;
@@ -44,7 +44,7 @@ Facts from outside the repo are fetched by `fast-researcher` and verified by `de
 
 ## 3. Options
 
-Lead with the class and the ask. Give two to four options, each with its cost, and a recommendation, in `grilling`'s form. Wait for the human's word.
+Lead with the class and the ask. Give two to four options, each with its cost, and a recommendation, in `mattpocock-skills:grilling`'s form. Wait for the human's word.
 
 A cheap, reversible correction (a wording, an ordering, a link, a step that cannot run) is applied, and said in the same message in one line. Anything that adds an obligation (a new check, step, agent, or a cost paid on every project) waits for the human's word.
 

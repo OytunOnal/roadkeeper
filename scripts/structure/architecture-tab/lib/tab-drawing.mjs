@@ -11,9 +11,10 @@
 
 import { drawingOf } from "./tab-counts.mjs";
 import { MARK } from "./tab-data.mjs";
-import { chooseArrowLook, chooseLayoutOptions, chooseRelationMarker, layOutBoxes, listShownRows, placeBox, readBoxContent, sizeBox, spanBands, writeBandWords } from "./tab-layout.mjs";
+import { chooseLayoutOptions, chooseRelationMarker, layOutBoxes, listShownRows, markPlannedArrow, placeBox, readBoxContent, sizeBox, spanBands, writeBandWords } from "./tab-layout.mjs";
 import { listPanelBlocks } from "./tab-panel.mjs";
-import { routeView } from "./tab-routes.mjs";
+import { placeLayoutOptions, readPlaces } from "./tab-places.mjs";
+import { pickArrowPath, routeView } from "./tab-routes.mjs";
 import { arrowWords, chipWords, countWords, cycleLines, levelNames, pageOf } from "./tab-words.mjs";
 
 // The drawing of the view's data `V`, `measure(text, role)` giving a text's width in a role's font: title, pkg (a
@@ -21,7 +22,10 @@ import { arrowWords, chipWords, countWords, cycleLines, levelNames, pageOf } fro
 // usage, the line under its name), part (a nested module's chip). Returns:
 // - size: a card's line and its chips' sizes;
 // - node(id): a tree node, { id, kind, label, parent, lv }, or undefined;
-// - scene(view), null for the top: drawScene; count(view, how), its count line: countView;
+// - scene(view, alignment), null for the top: drawScene; count(view, how), its count line: countView;
+// - for a drawing beside another, the plan page's: rowHeights(view), its bands' heights laid out alone; places(view),
+//   the places its last scene of the view hands the other (readPlaces); beside(scene, other), its scene as large as the
+//   other's (shareSceneSize); fitFrame(stage, scene), the view fitting it in a stage filling its frame (fitToFrame);
 // - panel(sel), the detail beside the drawing; shown(e, mode, sel), whether an arrow shows, is a Tab stop and is in the
 //   accessibility tree; tip(a, edge), the lines an arrow's tip shows: listArrowTip;
 //   fit(width, winH, scene), zoom(T, point, f), zoomKeepingSelection(T, f, view), wheel(T, w, point), kept(T, scene, stage) and dragged(dx, dy), the view's moves; takesWheel(held),
@@ -29,22 +33,44 @@ import { arrowWords, chipWords, countWords, cycleLines, levelNames, pageOf } fro
 //   heldAfter(held, move, at), whether the drawing holds the wheel after a press or a focus move; escape(sel) and
 //   open(id), what Esc and opening a node do; scrollsToDetail(stage, side), whether showing a node's detail scrolls the
 //   page; openingButton(), the arrows toggle's button the drawing opens on, and toggleAfter(toggle, selection), the
-//   toggle after the selection changes.
+//   toggle after the selection changes;
+// - mode, what the drawing's mode allows (readDrawingMode), the drawing and its client reading it alike.
 export function tabDrawing(V, measure) {
   // a card shows twelve lines of 16px, its 12px text with leading; a part chip is 20px tall, its 11px label with room
   // above and below and 7px left and right, and 5px apart, so two chips' outlines never touch; an outside chip is 18px
   // tall, its 10.5px label 6px from its left and right, and 6px apart and from its box's edges; a box's usage wraps onto
   // lines 13px apart, its 10.5px text with leading
   var LOOK = { size: { lines: 12, lineH: 16, partH: 20, partGap: 5, partPad: 7, chipH: 18, chipPad: 6, chipGap: 6, usageH: 13 } };
-  var D = drawingOf(V), PG = pageOf(V, D, LOOK), drawing = { V: V, measure: measure, look: LOOK, D: D, pg: PG, routes: Object.create(null) };
+  var D = drawingOf(V), PG = pageOf(V, D, LOOK), mode = readDrawingMode(V.drawing);
+  var drawing = { V: V, measure: measure, look: LOOK, D: D, pg: PG, routes: Object.create(null), mode: mode };
   return {
-    size: LOOK.size, node: function (id) { return PG.N[id]; }, scene: function (view) { return drawScene(drawing, view); },
+    size: LOOK.size, node: function (id) { return PG.N[id]; }, scene: function (view, alignment) { return drawScene(drawing, view, alignment); },
+    rowHeights: function (view) { return layOutView(drawing, view, null).laid.rowH; },
+    places: function (view) { return readPlaces(drawing.routes[view == null ? '' : view].L); }, beside: shareSceneSize, fitFrame: fitToFrame,
     count: function (view, how) { return countView(drawing, view, how); },
-    panel: function (sel) { return listPanelBlocks(sel, PG); }, shown: decideArrowShown, tip: listArrowTip, fit: fitToStage, zoom: zoomAt, zoomKeepingSelection: zoomKeepingSelection, wheel: applyWheelTurn, kept: keepInStage,
+    panel: function (sel) { return listPanelBlocks(sel, PG); }, shown: mode.shown, tip: mode.tip,
+    fit: fitToStage, zoom: zoomAt, zoomKeepingSelection: zoomKeepingSelection, wheel: applyWheelTurn, kept: keepInStage,
     takesWheel: drawingTakesWheel, turnOrNull: wheelTurnOrNull, heldAfter: holdsWheelAfter, dragged: isDrag,
     escape: chooseEscapeStep, open: function (id) { return chooseOpenStep(PG.N[id]); },
-    scrollsToDetail: scrollsToDetail, openingButton: function () { return pickOpeningButton(D.view(null)); }, toggleAfter: toggleAfter,
+    scrollsToDetail: scrollsToDetail, openingButton: function () { return mode.openingButton(D.view(null)); }, toggleAfter: toggleAfter,
+    mode: mode,
   };
+}
+// readDrawingMode: what the drawing's mode `name` (V.drawing) allows, one entry per mode: 'explorable', The Road's tab
+// and the default, or 'still', the plan page's. Its fields: name; selects, whether a box, a nested module's chip or
+// an arrow selects and opens on a click or a key, and Esc or a click on nothing clears or goes up; detail, whether the
+// breadcrumb and the detail are drawn; drawsItself, whether it draws and fits itself on load, where a still drawing
+// waits for its page (../still-joint/lib/tab-joint.mjs); boxRole and arrowRole, a box's and an arrow's role in the accessibility tree;
+// shown and tip, whether an arrow shows and its tip's lines (decideArrowShown and listArrowTip, or their still forms);
+// openingButton(view), the arrows toggle's button it opens on; markerSets, the arrowheads it defines, each [its ids'
+// suffix, its class]: the plain, red, orange and declared relations' heads, and a still drawing's planned heads and
+// the plan's red breaks' heads too.
+export function readDrawingMode(name) {
+  var heads = [['', ''], ['bad', 'bad'], ['exc', 'exc'], ['rel', 'rel']];
+  if (name !== 'still') {
+    return { name: 'explorable', selects: true, detail: true, drawsItself: true, boxRole: 'button', arrowRole: 'button', shown: decideArrowShown, tip: listArrowTip, openingButton: pickOpeningButton, markerSets: heads };
+  }
+  return { name: 'still', selects: false, detail: false, drawsItself: false, boxRole: 'img', arrowRole: 'img', shown: decideStillArrowShown, tip: listStillArrowTip, openingButton: function () { return 'all'; }, markerSets: heads.concat([['planned', 'planned'], ['planned-break', 'planned-break']]) };
 }
 
 // placeSizedBox: sized box `b` given its place in the layout `L` (P), its insides placed there (at) and what its tips say;
@@ -66,22 +92,22 @@ export function countView(drawing, view, how) {
 // each { e, d, look, words, access }, the arrow's file edges in e; the declared relations drawn, each { r, d, at, url,
 // tip, access }; the totals; the width and height. Each arrow's and relation's path d is routed around the boxes, all
 // together once for the view's layout (routeView; `drawing` keeps each view's last routes), so the toolbar, a
-// selection and a hover only show, hide or light a line, never move one. No arrow draws its count: its tip and its
-// name say it. What the accessibility tree reads, access: an arrow is a button named by its tip's first line; a
+// selection and a hover only show, hide or light a line, never move one; an arrow a plan adds straight where its boxes
+// face (pickArrowPath). No arrow draws its count: its tip and its
+// name say it. What the accessibility tree reads, access: an arrow is a button named by its tip's first line, an image
+// in a still drawing, where it does nothing; a
 // relation is an image named by its tip.
-export function drawScene(drawing, view) {
-  var V = drawing.V, PG = drawing.pg, measure = drawing.measure, key = view == null ? '' : view;
-  var agg = drawing.D.view(view), boxes = agg.boxes.map(function (x) { return sizeBox(readBoxContent(x, PG), PG, measure); });
-  var rows = listShownRows(view != null ? spanBands(PG.N[view].lv, PG.rows, PG.none) : null, boxes, PG.none);
-  var options = chooseLayoutOptions(boxes, V.rings), laid = layOutBoxes(boxes, rows, options), arrows = [], relations = [];
-  var lines = agg.arrows.concat(V.relations.map(function (r) { return makeRelationLine(r, laid); }));
-  drawing.routes[key] = routeView(drawing.routes[key], lines, { L: laid, boxes: boxes, rows: rows, options: options });
+export function drawScene(drawing, view, alignment) {
+  var V = drawing.V, PG = drawing.pg, key = view == null ? '' : view;
+  var layout = layOutView(drawing, view, alignment), agg = layout.agg, boxes = layout.boxes, arrows = [], relations = [];
+  var lines = agg.arrows.concat(V.relations.map(function (r) { return makeRelationLine(r, layout.laid); }));
+  drawing.routes[key] = routeView(drawing.routes[key], lines, { L: layout.laid, boxes: boxes, rows: layout.rows, options: layout.options });
   var L = drawing.routes[key].L, paths = drawing.routes[key].paths;
   boxes.forEach(function (b) { placeSizedBox(b, L, drawing); });
   agg.arrows.forEach(function (p, i) {
     if (!paths[i]) return;
     var words = arrowWords(p, PG);
-    arrows.push({ e: p, d: paths[i], look: chooseArrowLook(p, V.kinds), words: words, access: { role: 'button', name: words.tip[0] } });
+    arrows.push({ e: p, d: pickArrowPath(p, L, { planned: PG.planned, routed: paths[i] }), look: markPlannedArrow(p, V.kinds, PG.planned), words: words, access: { role: drawing.mode.arrowRole, name: words.tip[0] } });
   });
   V.relations.forEach(function (r, k) {
     var d = paths[agg.arrows.length + k], mark = chooseRelationMarker(r), tip = r.a + ' → ' + r.b + ' · ' + r.k + ' (declared)';
@@ -89,9 +115,19 @@ export function drawScene(drawing, view) {
   });
   return {
     width: L.width, height: L.height, boxes: sortInReadingOrder(boxes), arrows: arrows, relations: relations,
-    bands: rows.map(function (r) { return { y: L.top[r], h: L.rowH[r], names: writeBandWords(r, V.rings) }; }),
+    bands: layout.rows.map(function (r) { return { y: L.top[r], h: L.rowH[r], names: writeBandWords(r, V.rings) }; }),
     totals: agg.totals,
   };
+}
+// layOutView: view `view` of `drawing` (tabDrawing's) laid out, not routed, as the drawing beside asks (`alignment`,
+// placeLayoutOptions): its boxes and arrows (agg, drawingView), its boxes sized, the bands it shows (rows), its spacing
+// (options) and its boxes' places (laid, layOutBoxes).
+export function layOutView(drawing, view, alignment) {
+  var PG = drawing.pg, measure = drawing.measure;
+  var agg = drawing.D.view(view), boxes = agg.boxes.map(function (x) { return sizeBox(readBoxContent(x, PG), PG, measure); });
+  var rows = listShownRows(view != null ? spanBands(PG.N[view].lv, PG.rows, PG.none) : null, boxes, PG.none);
+  var options = placeLayoutOptions(chooseLayoutOptions(boxes, drawing.V.rings), alignment);
+  return { agg: agg, boxes: boxes, rows: rows, options: options, laid: layOutBoxes(boxes, rows, options) };
 }
 // sortInReadingOrder: placed boxes as a reader's eye meets them, so the page draws them, and Tab reaches them, in that order:
 // by the band their top sits in, top band first; in a band, its lines top to bottom, each left to right. Their places
@@ -119,6 +155,17 @@ export function decideArrowShown(e, mode, sel) {
   var shown = mode === 'all' || (mode === 'bad' && (e.mark > MARK.inward || e.rel)) || t || s;
   return { shown: shown, hot: t || s, dim: (f || !!sel.edge) && !t && !s && mode !== 'selected', tabStop: shown && !e.rel, ariaHidden: !shown };
 }
+// decideStillArrowShown: whether an arrow of a still drawing shows, hot or dim (decideArrowShown's fields): every arrow
+// shows, whatever the toggle `mode`, hot or dim by the hover alone (`sel`); none is a Tab stop, since none opens anything.
+export function decideStillArrowShown(e, mode, sel) {
+  var s = decideArrowShown(e, 'all', { hover: sel.hover, selected: null, edge: null });
+  return { shown: true, hot: s.hot, dim: s.dim, tabStop: false, ariaHidden: false };
+}
+// listStillArrowTip: the lines a still drawing's arrow `a` shows as its tip: its words' tip alone, since nothing on a
+// still drawing is selected or clicked.
+export function listStillArrowTip(a) {
+  return a.words.tip;
+}
 // listArrowTip: the lines scene arrow `a`'s tip shows, `edge` the selected arrow's file edges or null: its words' tip, and
 // the line asking for a click while it is not the one selected, whose file pairs the detail already lists.
 export function listArrowTip(a, edge) {
@@ -129,18 +176,34 @@ export function listArrowTip(a, edge) {
 export function measureFitMargin() {
   return 10;
 }
+// readFitLimits: what a fit keeps to: room, the 12px gap above the first band and as much below the last band; up, the
+// most a small drawing grows, so its 12px lines stay near the page's own 14px text.
+export function readFitLimits() {
+  return { room: 24, up: 1.15 };
+}
 // fitToStage: the zoom that fits the whole drawing in the stage, every band in it: its width within measureFitMargin each side,
-// at most FIT_UP, and the stage's height: the drawing's, within 380 px and 85% of the window, so the stage stays on one
+// at most readFitLimits' up, and the stage's height: the drawing's, within 380 px and 85% of the window, so the stage stays on one
 // screen; a taller drawing shrinks until its height fits too, however small its text, and a zoom reads it. Nothing
 // overflows the stage, so the wheel scrolls the page. Its view goes through the floor, so the first move never jumps.
 export function fitToStage(width, winH, scene) {
-  // FIT_ROOM: the 12px gap above the first band and as much below the last band
-  // FIT_UP: a small drawing grows at most this much, so its 12px lines stay near the page's own 14px text
-  var FIT_ROOM = 24, FIT_UP = 1.15, margin = measureFitMargin();
-  var across = Math.min(FIT_UP, (width - 2 * margin) / scene.width), H = Math.max(380, Math.min(winH * 0.85, scene.height * across + FIT_ROOM));
-  var k = Math.min(across, (H - FIT_ROOM) / scene.height);
+  var limits = readFitLimits(), margin = measureFitMargin();
+  var across = Math.min(limits.up, (width - 2 * margin) / scene.width), H = Math.max(380, Math.min(winH * 0.85, scene.height * across + limits.room));
+  var k = Math.min(across, (H - limits.room) / scene.height);
   var T = keepInStage({ k: k, x: Math.max(margin, (width - scene.width * k) / 2), y: 12 }, scene, { width: width, height: H });
   return { k: T.k, x: T.x, y: T.y, H: H };
+}
+// fitToFrame: the view fitting the whole drawing `scene` in a still drawing's stage ({ width, height }), which fills its
+// frame: as large as both ways allow, within measureFitMargin across and readFitLimits' room down, growing at most its
+// up, centred.
+export function fitToFrame(stage, scene) {
+  var limits = readFitLimits(), margin = measureFitMargin();
+  var k = Math.min(limits.up, (stage.width - 2 * margin) / scene.width, (stage.height - limits.room) / scene.height);
+  return keepInStage({ k: k, x: (stage.width - scene.width * k) / 2, y: (stage.height - scene.height * k) / 2 }, scene, stage);
+}
+// shareSceneSize: drawn scene `scene` as large as `other` ({ width, height }) too, each way, its boxes kept: two drawings
+// beside each other at one size, so one view shows both alike.
+export function shareSceneSize(scene, other) {
+  return { width: Math.max(scene.width, other.width), height: Math.max(scene.height, other.height), boxes: scene.boxes };
 }
 // zoomAt: the view `T` zoomed by `f` about `point`, which stays put; the zoom stays within 0.15 and 2.5, and a view
 // already below 0.15, a Fit of a large drawing, zooms out no further, never in.

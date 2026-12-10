@@ -2,7 +2,7 @@
 
 A mermaid diagram of the project as built: repos, modules, data flow, and where the trust boundary sits (what runs where, what leaves the device). Beside the diagram, one line per component saying what it is.
 
-Where the slice carried a `## Structure` plan, draw the modules as `node ${CLAUDE_PLUGIN_ROOT}/scripts/structure-plan.mjs check` read them, not as planned.
+Drawn at a milestone's close by tidy-up's last step; in a structured project, draw the modules as `docs/roadkeeper/structure.json` holds them.
 
 ## Diagram rules
 

@@ -72,3 +72,16 @@ export function gitCommand(words) {
   }
   return { at, place, alias, command: words[k], rest: words.slice(k + 1) };
 }
+
+// A simple command read as a git command line, or null when its program is not git: { at, where, alias, assigned,
+// command, rest } — gitCommand's, `where` its git directory and work tree ({ gitDir, workTree }), each from git's
+// options, else from a GIT_DIR or GIT_WORK_TREE assignment before it; `assigned`, those assignments (prefixAssignments).
+export function readGitCommand(words) {
+  const { name, args } = readProgram(words);
+  if (!GIT.test(name)) return null;
+  const assigned = prefixAssignments(words);
+  const { at, place, alias, command, rest } = gitCommand(args);
+  const fromEnv = new Map(assigned);
+  const where = { gitDir: place.gitDir ?? fromEnv.get("GIT_DIR"), workTree: place.workTree ?? fromEnv.get("GIT_WORK_TREE") };
+  return { at, where, alias, assigned, command, rest };
+}

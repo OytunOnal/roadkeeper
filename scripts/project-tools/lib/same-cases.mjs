@@ -25,14 +25,14 @@ const TODAY_LABEL = "working tree"; // today's lines start with it
 const FRESH = "--fresh"; // the option running every base suite, its suite records read by none
 
 // The test files each tree runs: { base, today, notTests, fault }, `notTests` the named files the pattern does not
-// match, `fault` the fault's lines when no named file is a test file, else null (namedFilesSplit); or { missing }, a
-// named test file neither holds. `run`: testSetup's, with { hash, adapters }.
+// match, `fault` the fault's lines when no named file is a test file, else null (splitNamedFiles); or { missing }, a
+// named test file neither holds. `run`: setUpTests's, with { hash, adapters }.
 function sideFiles(run, names) {
   const { root, hash, isTest, adapters } = run;
-  const { commitFiles, workingFiles, namedFilesSplit, fileName, workingFile } = adapters;
+  const { commitFiles, workingFiles, splitNamedFiles, fileName, workingFile } = adapters;
   const atBase = commitFiles(root, hash);
   if (!names.length) return { base: atBase.filter(isTest), today: workingFiles(root).filter(isTest), notTests: [], fault: null };
-  const { tests, notTests, fault } = namedFilesSplit(run, [...new Set(names.map(fileName))], "same-cases");
+  const { tests, notTests, fault } = splitNamedFiles(run, [...new Set(names.map(fileName))], "same-cases");
   const held = new Set(atBase);
   const base = tests.filter((f) => held.has(f));
   const today = tests.map((f) => workingFile(root, f)).filter(Boolean);
@@ -40,7 +40,7 @@ function sideFiles(run, names) {
   return missing === undefined ? { base, today, notTests, fault } : { missing };
 }
 
-// The lines comparing the base's cases with today's, in `words` (testSetup's), each handed to `say`: the exit code.
+// The lines comparing the base's cases with today's, in `words` (setUpTests's), each handed to `say`: the exit code.
 function compared({ base, today, words }, say) {
   if (!base.length && !today.length) { say("same-cases: no case read on either tree"); return 1; }
   const changed = changedCases(base, today);
@@ -54,13 +54,13 @@ function compared({ base, today, words }, say) {
 // every one, FRESH anywhere among them, each line handed to `say`: a promise of the exit code. `call`: { dir, args,
 // matches, recordedEdges, words, adapters }, `matches(pattern, path)` the test-file pattern's reading,
 // `recordedEdges(root)` the edges a tree's structure.json records ({ recorded, edges }), `words` the lines the runs say
-// (testSetup's), the cases' among them, `adapters` the git, commit tree, test run and suite records calls the entry
+// (setUpTests's), the cases' among them, `adapters` the git, commit tree, test run and suite records calls the entry
 // hands in.
 export async function sameCases(call, say) {
   const { adapters } = call;
   const fresh = call.args.includes(FRESH);
   const [commit, ...names] = call.args.filter((a) => a !== FRESH);
-  const setup = { ...adapters.testSetup(call), adapters };
+  const setup = { ...adapters.setUpTests(call), adapters };
   if (setup.refused) { say(`same-cases: ${setup.refused}`); return 2; }
   const { root, installFrom, commands } = setup;
   const hash = adapters.namedCommit({ root, name: commit, label: "same-cases" }, say);
@@ -96,12 +96,12 @@ async function compareTrees({ setup, recordedEdges, trees, files, fresh, scratch
 }
 
 // Today's cases: its suites run in the working tree, its `beforeTests` already run, their suite records written for
-// `tested`, the tested tree taken before them, none when the run changed it (said). `run`: testSetup's, with {
+// `tested`, the tested tree taken before them, none when the run changed it (said). `run`: setUpTests's, with {
 // adapters, trees, scratch, suites, pool, tree, label }. A promise of the cases.
 async function runTodayRecording(run, tested, say) {
   const { root, commands, trees, scratch, suites, adapters } = run;
-  const { testedTree, treeCases, pathJoin, writeSuiteRecords, formatUnwrittenLine } = adapters;
-  const today = await treeCases({ ...run, files: suites, results: pathJoin(scratch.results, "today"), beforeTestsRan: true }, say);
+  const { testedTree, runTreeCases, pathJoin, writeSuiteRecords, formatUnwrittenLine } = adapters;
+  const today = await runTreeCases({ ...run, files: suites, results: pathJoin(scratch.results, "today"), beforeTestsRan: true }, say);
   if (tested !== testedTree(root, commands.install)) { say(`${TODAY_LABEL}: no suite record written: the tree changed during the run`); return today; }
   const unwritten = writeSuiteRecords(trees.main, tested, { cases: today, suites });
   if (unwritten) say(formatUnwrittenLine(unwritten, TODAY_LABEL));
@@ -121,7 +121,7 @@ function describeBaseForRecords({ root, isTest, isRunList, recordedEdges, adapte
 }
 
 // The base's suites split, its lines said: { read, run }, `read` the cases of each suite read from its suite record
-// where it may be (recorded-base.mjs), `run` the suites to run on the commit's tree. `run`: testSetup's, with {
+// where it may be (recorded-base.mjs), `run` the suites to run on the commit's tree. `run`: setUpTests's, with {
 // recordedEdges, adapters, trees, scratch, suites, fresh }, `trees` { main, hash, base }, the main checkout, the base's
 // commit and its tree; `fresh`, every suite run, no record read.
 function splitBase(run, say) {
@@ -134,8 +134,8 @@ function splitBase(run, say) {
 // `beforeTests` already run, their suite records written. `run` as splitBase's, with { pool, tree, label }. A promise.
 async function runBaseRecording(run, split, say) {
   if (!split.run.length) return split.read;
-  const { treeCases, pathJoin, writeSuiteRecords, formatUnwrittenLine } = run.adapters;
-  const ran = await treeCases({ ...run, files: split.run, results: pathJoin(run.scratch.results, "base"), beforeTestsRan: true }, say);
+  const { runTreeCases, pathJoin, writeSuiteRecords, formatUnwrittenLine } = run.adapters;
+  const ran = await runTreeCases({ ...run, files: split.run, results: pathJoin(run.scratch.results, "base"), beforeTestsRan: true }, say);
   const unwritten = writeSuiteRecords(run.trees.main, run.trees.base, { cases: ran, suites: split.run });
   if (unwritten) say(formatUnwrittenLine(unwritten, BASE_LABEL));
   return [...split.read, ...ran];

@@ -8,7 +8,9 @@
 // words' (tab-words.mjs).
 
 import { countInWords } from "../../../_words.mjs";
-import { declLine, foldLines, insideLine, listModuleNotes, markClass, moduleCardLines, moreChipText, moreChipWords } from "./tab-words.mjs";
+import { arrowKey, drawsRed, MARK } from "./tab-data.mjs";
+import { measurePlacesRight, placeFromOutside } from "./tab-places.mjs";
+import { declLine, filesLeftOutWords, foldLines, insideLine, isNewBreak, listModuleNotes, markClass, moduleCardLines, moreChipText, moreChipWords, seamMarkWords } from "./tab-words.mjs";
 
 // spanBands: the bands a set of levels holds (occ), and the first and last of them; a box spans every band between, the
 // ones it only crosses included. No level holds the band past the rings.
@@ -44,9 +46,12 @@ export function listShownRows(span, boxes, none) {
 // a spanning box's column, its column and all right of it); y, by box id, the px added above a box's line, so it and
 // the lines under it move down (above its band's first line, or a spanning box: its band's whole content); right and
 // bottom, the px added at the drawing's right and bottom edges.
+//
+// `o.minRows`, where given, is each band's least height, by band; `o.places`, the places of a drawing beside
+// (readPlaces), sets the boxes' places (placeFromOutside) and widens no gap.
 export function layOutBoxes(boxes, rows, o) {
   var multi = boxes.filter(function (b) { return b.bot > b.top; }), single = boxes.filter(function (b) { return b.bot <= b.top; });
-  var extra = o.extra || makeNoExtra();
+  var extra = (!o.places && o.extra) || makeNoExtra();
   var cols = placeSpanningColumns(multi), flow = flowLines(single, rows, o), bands = layBands(rows, { multi: multi, flow: flow, extra: extra }, o);
   var P = Object.create(null), x0 = o.left;
   cols.forEach(function (c) {
@@ -68,7 +73,9 @@ export function layOutBoxes(boxes, rows, o) {
       });
     });
   });
-  return { P: P, top: bands.top, rowH: bands.rowH, width: x0 + flowW + 40 + extra.right, height: bands.height + extra.bottom, left: o.left, gx: o.gx, pad: o.pad };
+  var width = x0 + flowW + 40 + extra.right;
+  if (o.places) { P = placeFromOutside(P, bands, o); width = measurePlacesRight(P) + 40; }
+  return { P: P, top: bands.top, rowH: bands.rowH, width: width, height: bands.height + extra.bottom, left: o.left, gx: o.gx, pad: o.pad };
 }
 // makeNoExtra: an extra (layOutBoxes' o.extra) that widens no gap.
 export function makeNoExtra() {
@@ -105,7 +112,8 @@ export function flowLines(single, rows, o) {
 }
 // layBands: each band's top and height, and what its content moves down by: `firstExtra`, above its first line and its
 // spanning boxes that start in it; `lineExtra`, by line, the sum added above it and the lines before it. A band is as
-// tall as the most any box needs of it, its flow taller by what its lines moved, then as tall again as its first extra.
+// tall as the most any box needs of it, its flow taller by what its lines moved, and at least as tall as o.minRows
+// gives it, where given; then as tall again as its first extra.
 // `content`: the boxes spanning bands (multi), the one-band boxes' flow (flowLines) and the extra.
 export function layBands(rows, content, o) {
   var top = [], rowH = [], firstExtra = [], lineExtra = [], y0 = 0;
@@ -115,7 +123,7 @@ export function layBands(rows, content, o) {
     lineExtra[r] = lines.map(function (line, m) { sum += m ? findMostExtra(line.map(function (p) { return p.b; }), content.extra.y) : 0; return sum; });
     var h = content.flow[r].h + sum;
     content.multi.forEach(function (b) { if (r >= b.top && r <= b.bot) h = Math.max(h, b.need[r] || 0); });
-    rowH[r] = Math.max(o.minRow, h + 2 * o.pad) + firstExtra[r]; top[r] = y0; y0 += rowH[r];
+    rowH[r] = Math.max(o.minRow, h + 2 * o.pad, (o.minRows && o.minRows[r]) || 0) + firstExtra[r]; top[r] = y0; y0 += rowH[r];
   });
   return { top: top, rowH: rowH, firstExtra: firstExtra, lineExtra: lineExtra, height: y0 };
 }
@@ -157,13 +165,14 @@ export function flowChips(items, width, o) {
 }
 // readBoxContent: what a box shows — a module's interface, its files and the way in, and skips; a file's
 // declarations, a file no module holds its exported ones, and what uses it and what it depends on — at most pg.look.size.lines lines, the rest counted; its header, its
-// cycles and its bands; red, or orange for a file of mixed levels or a module's several root files an exception covers.
+// cycles and its bands; red, or orange for a file of mixed levels or a module's several root files an exception covers;
+// on a plan's after side, whether it is so by the plan alone (isNewBreak).
 export function readBoxContent(x, pg) {
   var id = x.id, n = pg.N[id], m = pg.mods[id], max = pg.look.size.lines, lines, usage;
   function writeDeclLine(d) { return declLine(d, pg.declKinds); }
   if (n.kind === 'mod') {
-    lines = moduleCardLines(m.entry, pg);
-    usage = listModuleNotes(m).join(' · ');
+    var content = readModuleContent(id, m, pg);
+    lines = content.lines; usage = content.usage;
   } else {
     var alone = n.parent == null, all = (pg.decl[id] || []).filter(function (d) { return !alone || d[2]; }), shown = all.slice(0, max).map(writeDeclLine), nd = pg.node(id);
     var cut = alone ? pg.declExCut[id] : pg.declCut[id];
@@ -173,6 +182,19 @@ export function readBoxContent(x, pg) {
   return {
     id: id, kind: n.kind, pkg: n.kind !== 'file', title: n.label, usage: usage, lines: lines, chips: x.chips, stat: insideLine(x.inside),
     cy: m && m.cy.length ? m.cy : null, top: sp.top, bot: sp.bot, occ: sp.occ, sub: x.sub, bad: x.red, exc: x.orange,
+    planned: pg.planned.boxes[id] === true, seam: pg.planned.seams[id] === true, newBreak: isNewBreak(x, pg.planned),
+  };
+}
+// readModuleContent: what module `id`'s box shows, { lines, usage }: its interface and its notes; or, where the page's
+// words name it (a module a plan adds, which has no code to count), those words alone. Its dependencies on files the
+// drawing leaves out are said last on its usage.
+export function readModuleContent(id, m, pg) {
+  var has = function (map) { return Object.prototype.hasOwnProperty.call(map, id); };
+  var words = has(pg.moduleWords) ? pg.moduleWords[id] : null, notes = words ? [] : listModuleNotes(m);
+  if (has(pg.filesLeftOut)) notes.push(filesLeftOutWords(pg.filesLeftOut[id]));
+  return {
+    lines: words ? words.map(function (t) { return { t: t, cls: '' }; }) : moduleCardLines(m.entry, pg),
+    usage: notes.join(' · '),
   };
 }
 // measureParts: a module box's nested modules, measured, each one part chip in its entry's band, as a module seen from
@@ -209,9 +231,14 @@ export function sizeBox(c, pg, measure) {
   var sw = c.stat.reduce(function (s, p) { return s + measure(p.t, 'stat'); }, 0), cw = measure('cycle', 'stat');
   var lineW = Math.max.apply(null, c.lines.map(function (l) { return measure(l.t, 'line') + 24; }).concat([0]));
   var usage = packUsageLines(c.usage, 320 - 24, measureUsage), usageBoxW = Math.max.apply(null, usage.map(function (t) { return measureUsage(t) + 24; }));
-  b.w = Math.min(320, Math.max(measure(c.title, c.pkg ? 'pkg' : 'title') + 24, usageBoxW, 170, sw + (c.cy ? cw + 26 : 0) + 24, parts.any ? 220 : 0, lineW));
+  // the seam mark sits 8px after the title
+  var titleW = measure(c.title, c.pkg ? 'pkg' : 'title'), seamW = c.seam ? 8 + measure(seamMarkWords(), 'title') : 0;
+  b.w = Math.min(320, Math.max(titleW + seamW + 24, usageBoxW, 170, sw + (c.cy ? cw + 26 : 0) + 24, parts.any ? 220 : 0, lineW));
   b.spans = c.bot > c.top; b.x0 = b.spans ? 14 : 12; b.rx = c.pkg ? 8 : 4;
-  b.cls = 'card' + (c.pkg ? ' pkg' : '') + (b.spans ? ' span' : '') + (c.bad ? ' bad' : '') + (c.exc ? ' exc' : '');
+  b.seamMark = c.seam ? { t: seamMarkWords(), x: b.x0 + titleW + 8 } : null;
+  // a planned box breaking a rule keeps the rule's border, the planned colour a ring outside it
+  b.ringed = c.planned === true && Boolean(c.bad || c.exc);
+  b.cls = 'card' + (c.pkg ? ' pkg' : '') + (b.spans ? ' span' : '') + (c.bad ? ' bad' : '') + (c.exc ? ' exc' : '') + (c.planned ? ' planned' : '') + (c.newBreak ? ' new-break' : '');
   b.statRow = c.stat.length > 0 || !!c.cy;
   // the header's lines, each by its y: the name's baseline, the usage's first under it, the rule under its last, the
   // header line's under that
@@ -260,9 +287,12 @@ export function layChipRow(b, pg, measure) {
   return { chips: out, more: left.length, moreX: left.length ? x : 0, moreText: mark.t, moreTip: mark.tip, end: end };
 }
 // placeBox: a placed box's insides that hang on its place `P` and the bands `L`: its body's height, its strips — solid
-// (held) in a band it has files in, dashed in one it only passes through — where its part chips start in each band, and
-// where its chips go.
+// (held) in a band it has files in, dashed in one it only passes through — where its part chips start in each band,
+// where its chips go, and a ringed box's planned ring around its body (ring, else null).
 export function placeBox(b, P, L) {
+  var bodyH = b.spans ? P.h : b.h;
+  // the ring's line, 4px wide, runs 4px out from the body's edge, so it meets the edge's own 4px line
+  var ring = b.ringed ? { x: -4, y: -4, w: P.w + 8, h: bodyH + 8, rx: b.rx + 4 } : null;
   var strips = [], partY = Object.create(null);
   if (b.spans) {
     for (var r = b.top; r <= b.bot; r++) {
@@ -272,7 +302,7 @@ export function placeBox(b, P, L) {
     }
   }
   for (var pr in b.pf) partY[pr] = +pr === b.top ? b.body : L.top[+pr] - P.y + 10;
-  return { bodyH: b.spans ? P.h : b.h, strips: strips, partY: partY, footY: b.spans ? P.h - 26 : b.h + 10 };
+  return { bodyH: bodyH, strips: strips, partY: partY, footY: b.spans ? P.h - 26 : b.h + 10, ring: ring };
 }
 // measureBand: band `r`'s top and bottom in the layout `L`, `inset` in from each: [top, bottom].
 export function measureBand(L, r, inset) {
@@ -345,4 +375,16 @@ export function chooseArrowLook(p, kinds) {
   if (k === 'implements' || k === 'inheritance') head = 'tri';
   if (k === 'type-only') dash = ' type'; else if (k === 'implements') dash = ' impl';
   return { edge: 'edge' + cls + dash, marker: 'url(#sv-' + head + cls.replace(' ', '-') + ')', width: String(Math.min(1.2 + Math.log(p.n) / Math.LN2 * 0.8, 6)) };
+}
+// markPlannedArrow: arrow `p`'s look (chooseArrowLook, its `kinds`) with its halo's class, by the drawing's planned marks
+// (`planned`, readPlannedMarks). An arrow the plan adds, line and head: in the planned colour while it keeps to the
+// rules (planned), else in the rule's colour (planned-break), a level's or the entry's, orange excepted, the plan's
+// bright red where either is red, its head the planned-break marker. Every arrow is under the focus halo alone.
+export function markPlannedArrow(p, kinds, planned) {
+  var key = arrowKey(p.from, p.to), entry = planned.entryBreaks[key];
+  if (planned.arrows[key] !== true) return Object.assign(chooseArrowLook(p, kinds), { halo: 'edge-halo' });
+  var mark = entry !== undefined && !drawsRed(p.mark) ? entry : p.mark, look = chooseArrowLook({ kinds: p.kinds, mark: mark, n: p.n }, kinds);
+  var breakHead = drawsRed(mark) ? look.marker.replace('-bad)', '-planned-break)') : look.marker;
+  if (mark > MARK.inward) return { edge: look.edge + ' planned-break', marker: breakHead, width: look.width, halo: 'edge-halo' };
+  return { edge: look.edge + ' planned', marker: look.marker.replace(')', '-planned)'), width: look.width, halo: 'edge-halo' };
 }

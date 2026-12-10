@@ -7,7 +7,7 @@ import { printable, readerMessage } from "../../lib/printable.mjs";
 import { cutLevels, grouped } from "../../lib/cut-lines.mjs";
 import { readsCode, structureModel } from "../../lib/structure-model.mjs";
 import { STRUCTURE_UNREAD } from "../../lib/report-lines.mjs";
-import { SPEC_CAP, planDiff, slicePlan, undeclaredLevels } from "./slice-plan.mjs";
+import { SPEC_CAP, planDiff, planEdges, slicePlan, undeclaredLevels } from "./slice-plan.mjs";
 
 const levelList = (levels) => cutLevels(levels, " ");
 
@@ -28,6 +28,16 @@ export function planRead({ spec, md, js }) {
   // a level the plan names and dependency-rules.md does not declare, at its line after the reader's own
   for (const m of [...plan.malformed, ...undeclaredLevels(plan, head)]) unread.push(`unread    ${m.where} — ${readerMessage(m.what)}`);
   return { plan, head, unread };
+}
+
+// What a drawing of the plan leaves unread, from planRead's answer: its unread lines, then the structure files' lines
+// not read, then each edge planned inside one module. A drawing on a structure that does not read would show the
+// unread part as absent: said first, drawn anyway.
+export function drawingUnread({ plan, head, unread }) {
+  const out = [...unread];
+  if (head.malformed.length) out.push(`unread    ${head.malformed.length} lines of the structure files not read: structure-check.mjs names them`);
+  for (const x of planEdges(plan, head).inside) out.push(insideLine(x));
+  return out;
 }
 
 // What was built against the plan, from the files read; `noBase` when the slice adds structure.json: { lines, failed }

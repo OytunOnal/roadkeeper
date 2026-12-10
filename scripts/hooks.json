@@ -47,6 +47,14 @@
               "${CLAUDE_PLUGIN_ROOT}/scripts/merge-guard.mjs"
             ],
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/structure-at-commit.mjs"
+            ],
+            "timeout": 120
           }
         ]
       }

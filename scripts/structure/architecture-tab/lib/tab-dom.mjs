@@ -5,6 +5,9 @@
 // Arrows add up file edges marked file to file and leave and enter at the bands most of them start and end in; a box's
 // header counts what it hides; chips name what a box reaches outside the view, and a module in a cycle carries one. It
 // writes the repository's text with textContent and setAttribute only — never markup — and opens nothing in a new window.
+// What it allows is the drawing's mode's (tabDrawing's `mode`, readDrawingMode): a still drawing keeps the hover, the
+// tips, pan and zoom, and nothing else: no selection, opening, detail, breadcrumb or arrows toggle; its page draws it
+// and drives its view (makeStillHandle).
 //
 // The page embeds each function here by its own source, in one scope with the drawing's one entry (tabDrawing,
 // tab-drawing.mjs), and calls tabDom once; it imports nothing. What it counts or decides, the entry does. The client's
@@ -13,11 +16,13 @@
 export function tabDom() {
   var root=document.getElementById('sv'), dataEl=document.getElementById('sv-data');
   if(!root||!dataEl) return;
-  var V; try { V=JSON.parse(dataEl.textContent); } catch(e) { return; }
+  var V; try { V=JSON.parse(dataEl.textContent); } catch { return; }
   var sv=makeSvState(root, V);
   drawMarkers(sv);
   pressToggle(sv, {mode:sv.D.openingButton(), pressedBySelection:false});
   listenPanAndZoom(sv); listenControls(sv);
+  // a still drawing waits for its page, which draws it beside another (../still-joint/lib/tab-joint.mjs)
+  if (!sv.D.mode.drawsItself) { window.stillDrawing=makeStillHandle(sv); return; }
   render(sv); fitView(sv);
   removeNotStartedLine();
   window.addEventListener('resize', function(){ fitView(sv); });
@@ -38,11 +43,29 @@ export function makeSvState(root, V){
   function measureText(s, role){ ctx.font=FONT[role]; return ctx.measureText(s).width; }
   var D=tabDrawing(V, measureText);
   return { root:root, SRC:SRC, D:D, S:D.size, svg:findById('sv-svg'), world:findById('sv-world'), stage:findById('sv-stage'), side:findById('sv-side'), tipEl:findById('sv-tip'),
-    T:{k:1,x:0,y:0}, scene:null, view:null, selected:null, selEdge:null, hover:null, toggle:{mode:'bad', pressedBySelection:false}, moved:false, drawn:[], drag:null, held:false };
+    T:{k:1,x:0,y:0}, scene:null, view:null, selected:null, selEdge:null, hover:null, toggle:{mode:'bad', pressedBySelection:false}, moved:false, drawn:[], drag:null, held:false,
+    alignment:null, follow:null };
+}
+// makeStillHandle: what a still drawing's page drives it by (../still-joint/lib/tab-joint.mjs): rowHeights(), its bands'
+// heights laid out alone; draw(alignment), it drawn as the drawing beside asks (the drawing's scene), the places it hands
+// that drawing returned; share(other), its scene as large as the other's; fit(), the view fitting it in its stage;
+// show(T), view `T` shown; zoom(f), "+" or "−"; follow(f), `f` told each view a move of its own leaves; fontsReady(), its
+// fonts' promise, or null.
+export function makeStillHandle(sv){
+  return {
+    rowHeights: function(){ return sv.D.rowHeights(sv.view); },
+    draw: function(alignment){ sv.alignment=alignment; render(sv); removeNotStartedLine(); return sv.D.places(sv.view); },
+    share: function(other){ sv.scene=sv.D.beside(sv.scene, other); },
+    fit: function(){ var r=sv.stage.getBoundingClientRect(); return sv.D.fitFrame({width:r.width, height:r.height}, sv.scene); },
+    show: function(T){ sv.T=T; applyTransform(sv); },
+    zoom: function(f){ zoomBy(sv, f); },
+    follow: function(f){ sv.follow=f; },
+    fontsReady: function(){ return document.fonts ? document.fonts.ready : null; },
+  };
 }
 export function findById(id){ return document.getElementById(id); }
-// drawn: the stage's not-started line goes; the tab's markup always holds it
-export function removeNotStartedLine(){ var line=findById('sv-not-started'); line.parentNode.removeChild(line); }
+// drawn: the stage's not-started line goes, where a first draw has not taken it already
+export function removeNotStartedLine(){ var line=findById('sv-not-started'); if (line) line.parentNode.removeChild(line); }
 export function makeSvgElement(t,a,txt){ var e=document.createElementNS('http://www.w3.org/2000/svg',t); for (var k in (a||{})) e.setAttribute(k,a[k]); if (txt!=null) e.textContent=txt; return e; }
 export function makeHtmlElement(t,cls,txt){ var e=document.createElement(t); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; }
 // chain: the views from the top down to `id`
@@ -54,10 +77,11 @@ export function fitView(sv){ if(!sv.scene) return; var r=sv.stage.getBoundingCli
   var f=sv.D.fit(r.width, innerHeight, sv.scene); sv.stage.style.height=f.H+'px'; sv.T={k:f.k, x:f.x, y:f.y}; applyTransform(sv); }
 export function drawMarkers(sv){
   var defs=makeSvgElement('defs'); sv.svg.insertBefore(defs, sv.svg.firstChild);
-  [['',''],['bad','bad'],['exc','exc'],['rel','rel']].forEach(function(p){
+  sv.D.mode.markerSets.forEach(function(p){
     var s=p[0]?'-'+p[0]:'';
-    function addMarker(id, d, cls, start){ var m=makeSvgElement('marker',{id:'sv-'+id+s,'class':p[1],viewBox:'0 0 12 12',refX:start?'1':'11',refY:'6',markerWidth:'9',markerHeight:'9',orient:'auto-start-reverse'}); m.appendChild(makeSvgElement('path',{d:d,'class':cls||''})); defs.appendChild(m); }
-    addMarker('open','M1,1 L11,6 L1,11'); addMarker('tri','M1,1 L11,6 L1,11 Z','solid'); addMarker('dia','M1,6 L6,2 L11,6 L6,10 Z','solid',true); addMarker('diaf','M1,6 L6,2 L11,6 L6,10 Z','fill',true);
+    // addMarker: the marker `spec` ({ id, d, cls, start }) names: its path `d` of class `cls`, at the line's start if `start`
+    function addMarker(spec){ var marker=makeSvgElement('marker',{id:'sv-'+spec.id+s,'class':p[1],viewBox:'0 0 12 12',refX:spec.start?'1':'11',refY:'6',markerWidth:'9',markerHeight:'9',orient:'auto-start-reverse'}); marker.appendChild(makeSvgElement('path',{d:spec.d,'class':spec.cls||''})); defs.appendChild(marker); }
+    addMarker({id:'open', d:'M1,1 L11,6 L1,11'}); addMarker({id:'tri', d:'M1,1 L11,6 L1,11 Z', cls:'solid'}); addMarker({id:'dia', d:'M1,6 L6,2 L11,6 L6,10 Z', cls:'solid', start:true}); addMarker({id:'diaf', d:'M1,6 L6,2 L11,6 L6,10 Z', cls:'fill', start:true});
   });
 }
 export function showTip(sv, ev, lines){ var tipEl=sv.tipEl; tipEl.textContent=''; lines.forEach(function(l,i){ var d=makeHtmlElement('div',null,l); if(i===0) d.style.fontWeight='600'; tipEl.appendChild(d); }); tipEl.style.display='block'; tipEl.style.left=Math.min(ev.clientX+14, innerWidth-540)+'px'; tipEl.style.top=(ev.clientY+14)+'px'; }
@@ -66,7 +90,7 @@ export function hideTip(sv){ sv.tipEl.style.display='none'; }
 export function showTipOnHover(sv, e, lines){ e.addEventListener('mousemove', function(ev){ showTip(sv, ev, lines()); }); e.addEventListener('mouseleave', function(){ hideTip(sv); }); }
 export function render(sv){
   hideTip(sv);
-  var sc=sv.D.scene(sv.view), world=sv.world;
+  var sc=sv.D.scene(sv.view, sv.alignment), world=sv.world;
   sv.scene={width:sc.width, height:sc.height, boxes:sc.boxes};
   world.textContent='';
   sc.bands.forEach(function(bd, i){
@@ -82,19 +106,21 @@ export function render(sv){
     showTipOnHover(sv, p, function(){ return [r.tip]; });
     eg.appendChild(p); sv.drawn.push({g:p, path:p, e:{from:r.r.a, to:r.r.b, mark:0, rel:true}});
   });
-  showEdges(sv); drawCrumb(sv); writeCountLine(sv); drawPanel(sv);
+  showEdges(sv); writeCountLine(sv);
+  if (sv.D.mode.detail) { drawCrumb(sv); drawPanel(sv); }
 }
-// drawArrow: arrow `a` of the scene drawn into `eg`, named as its access says: its focus halo under its path, and its
+// drawArrow: arrow `a` of the scene drawn into `eg`, named as its access says: the focus's halo under its path, and its
 // hit line
 export function drawArrow(sv, eg, a){
   var p=a.e, look=a.look;
   var grp=makeSvgElement('g',{'class':'arrow',role:a.access.role,'aria-label':a.access.name}), path=makeSvgElement('path',{d:a.d,'class':look.edge,'marker-end':look.marker,'stroke-width':look.width});
   var hit=makeSvgElement('path',{d:a.d,'class':'edge-hit'});
-  grp.appendChild(makeSvgElement('path',{d:a.d,'class':'edge-halo'})); grp.appendChild(path); grp.appendChild(hit);
+  grp.appendChild(makeSvgElement('path',{d:a.d,'class':look.halo})); grp.appendChild(path); grp.appendChild(hit);
   showTipOnHover(sv, hit, function(){ return sv.D.tip(a, sv.selEdge); });
+  eg.appendChild(grp); sv.drawn.push({g:grp, path:path, e:p});
+  if (!sv.D.mode.selects) return;
   hit.addEventListener('click', function(ev){ if (sv.moved) return; ev.stopPropagation(); selectArrow(sv, p); });
   grp.addEventListener('keydown', function(ev){ if (ev.key==='Enter' || ev.key===' '){ ev.preventDefault(); selectArrowAndShow(sv, p); } });
-  eg.appendChild(grp); sv.drawn.push({g:grp, path:path, e:p});
 }
 // the arrows shown or hidden, hot or dim, a Tab stop after the boxes or none, in the accessibility tree or out of it
 export function showEdges(sv){
@@ -125,16 +151,20 @@ export function selectAndShow(sv, id){ select(sv, id); showDetail(sv); }
 export function selectArrowAndShow(sv, e){ selectArrow(sv, e); showDetail(sv); }
 // showDetail: the detail brought into view where it sits under the drawing
 export function showDetail(sv){
-  if (sv.D.scrollsToDetail(sv.stage.getBoundingClientRect(), sv.side.getBoundingClientRect())) try { sv.side.scrollIntoView({block:'nearest', behavior:'smooth'}); } catch(e) {} }
+  if (sv.D.scrollsToDetail(sv.stage.getBoundingClientRect(), sv.side.getBoundingClientRect())) try { sv.side.scrollIntoView({block:'nearest', behavior:'smooth'}); } catch {} }
 export function clearSelection(sv){ setSelection(sv, null, null); followSelection(sv); }
 // drawBox: box `b` of the scene: its card, its header, its lines, its nested modules and its chips
 export function drawBox(sv, b){
-  var P=b.P, at=b.at, x0=b.x0, g=makeSvgElement('g',{'class':b.cls+(sv.selected===b.id?' sel':''),tabindex:'0',role:'button','aria-label':b.title,'data-n':b.id,transform:'translate('+P.x+','+P.y+')'});
+  var P=b.P, at=b.at, x0=b.x0, g=makeSvgElement('g',{'class':b.cls+(sv.selected===b.id?' sel':''),role:sv.D.mode.boxRole,'aria-label':b.title,'data-n':b.id,transform:'translate('+P.x+','+P.y+')'});
+  // a box that selects nothing is no Tab stop
+  if (sv.D.mode.selects) g.setAttribute('tabindex', '0');
+  if (at.ring) g.appendChild(makeSvgElement('rect',{'class':'planned-ring',x:at.ring.x,y:at.ring.y,width:at.ring.w,height:at.ring.h,rx:at.ring.rx}));
   g.appendChild(makeSvgElement('rect',{'class':'body',width:P.w,height:at.bodyH,rx:b.rx}));
   // a band the box has files in: a solid strip; a band it only passes through: a dashed line as wide, in its colour
   at.strips.forEach(function(s){ g.appendChild(s.held ? makeSvgElement('rect',{'class':s.cls,x:3,y:s.y,width:4,height:s.h,rx:2}) : makeSvgElement('line',{'class':s.cls,x1:5,x2:5,y1:s.y,y2:s.y+s.h})); });
   var hy=b.headerY;
   g.appendChild(makeSvgElement('text',{'class':'title',x:x0,y:hy.title}, b.title));
+  if (b.seamMark) g.appendChild(makeSvgElement('text',{'class':'seam',x:b.seamMark.x,y:hy.title}, b.seamMark.t));
   // its usage on lines of their own under its name, so a long name never runs into them
   b.usageLines.forEach(function(l){ g.appendChild(makeSvgElement('text',{'class':'usage',x:x0,y:l.y}, l.t)); });
   g.appendChild(makeSvgElement('line',{'class':'rule',x1:6,x2:P.w-6,y1:hy.rule,y2:hy.rule}));
@@ -159,6 +189,7 @@ export function drawPart(sv, c, point){
   var S=sv.S, k=c.it.id, partGroup=makeSvgElement('g',{'class':'part'+(sv.selected===k?' sel':''),'data-n':k,transform:'translate('+point.x+','+point.y+')'});
   partGroup.appendChild(makeSvgElement('rect',{width:c.w,height:S.partH,rx:3})); partGroup.appendChild(makeSvgElement('text',{x:S.partPad,y:14},c.t));
   showTipOnHover(sv, partGroup, function(){ return c.tip; });
+  if (!sv.D.mode.selects) return partGroup;
   partGroup.addEventListener('click', function(ev){ ev.stopPropagation(); if (sv.moved) return; select(sv, k); });
   partGroup.addEventListener('dblclick', function(ev){ ev.stopPropagation(); ev.preventDefault(); openNode(sv, k); });
   return partGroup;
@@ -173,15 +204,16 @@ export function drawChipRow(sv, g, b){
   if (b.row.more){ var mk=makeSvgElement('text',{'class':'more-chips',x:b.row.moreX,y:y+13},b.row.moreText);
     showTipOnHover(sv, mk, function(){ return b.row.moreTip; }); g.appendChild(mk); }
 }
-// listenBox: a box's hover, click, double-click and keys
+// listenBox: a box's hover, and, where the drawing selects, its click, double-click and keys
 export function listenBox(sv, g, b){
   g.addEventListener('mouseenter', function(){ sv.hover=b.id; showEdges(sv); }); g.addEventListener('mouseleave', function(){ sv.hover=null; showEdges(sv); });
+  if (!sv.D.mode.selects) return;
   g.addEventListener('click', function(){ if (sv.moved) return; select(sv, b.id); });
   g.addEventListener('dblclick', function(ev){ ev.preventDefault(); openNode(sv, b.id); });
   g.addEventListener('keydown', function(ev){ if (ev.key==='Enter') openNode(sv, b.id); if (ev.key===' '){ ev.preventDefault(); selectAndShow(sv, b.id); } });
 }
 // a redraw removes the focused card; the stage keeps the focus so Esc still goes up
-export function focusStage(sv){ try { sv.stage.focus({preventScroll:true}); } catch(e) {} }
+export function focusStage(sv){ try { sv.stage.focus({preventScroll:true}); } catch {} }
 // view `v` drawn, `sel` selected in it
 export function goTo(sv, v, sel){ sv.view=v; setSelection(sv, sel, null); render(sv); fitView(sv); focusStage(sv); }
 export function openNode(sv, id){ if (sv.D.open(id)==='show') selectAndShow(sv, id); else goTo(sv, id, null); }
@@ -201,7 +233,7 @@ export function writeCountLine(sv){
 }
 // ---------- the detail beside the drawing ----------
 // a link to the file in the repository, under `src`; a path the browser cannot encode stays text
-export function makeFileLink(src, f, label){ var a=makeHtmlElement('a',null,label||f); try { a.setAttribute('href', src+f.split('/').map(encodeURIComponent).join('/')); } catch(e) { return makeHtmlElement('span',null,label||f); } return a; }
+export function makeFileLink(src, f, label){ var a=makeHtmlElement('a',null,label||f); try { a.setAttribute('href', src+f.split('/').map(encodeURIComponent).join('/')); } catch { return makeHtmlElement('span',null,label||f); } return a; }
 export function makeBlock(src, b){
   var e=makeHtmlElement(b.tag, b.cls||null, b.t); if (b.link!=null) e.appendChild(makeFileLink(src, b.link));
   (b.items||[]).forEach(function(it){ e.appendChild(makeListItem(src, it)); });
@@ -221,8 +253,8 @@ export function drawPanel(sv){
   sv.D.panel({edge:sv.selEdge, id:sv.selected, view:sv.view}).forEach(function(b){ sv.side.appendChild(makeBlock(sv.SRC, b)); });
 }
 // ---------- pan, zoom, keys ----------
-// moveTo: the view moved to `T`, kept at its content's edge
-export function moveTo(sv, T){ var r=sv.stage.getBoundingClientRect(); sv.T=sv.D.kept(T, sv.scene, {width:r.width, height:r.height}); applyTransform(sv); }
+// moveTo: the view moved to `T`, kept at its content's edge; a drawing beside another tells its page (follow)
+export function moveTo(sv, T){ var r=sv.stage.getBoundingClientRect(); sv.T=sv.D.kept(T, sv.scene, {width:r.width, height:r.height}); applyTransform(sv); if (sv.follow) sv.follow(sv.T); }
 // holdWheel: the drawing takes the wheel, or gives it back, its focus ring with it
 export function holdWheel(sv, held){ sv.held=held; sv.stage.classList.toggle('held', held); }
 // findWheelPlace: where element `e` sits, for the wheel: in the 'drawing', on its 'toolbar', or elsewhere on the 'page'
@@ -249,15 +281,22 @@ export function listenPanAndZoom(sv){
 // drawing's zoomKeepingSelection)
 export function zoomBy(sv, f){ var r=sv.stage.getBoundingClientRect();
   moveTo(sv, sv.D.zoomKeepingSelection(sv.T, f, {stage:{width:r.width, height:r.height}, scene:sv.scene, selected:sv.selected})); }
+// pressZoomButton: a zoom button pressed, `z` its data-z: 'in' zooms `view` ({ zoom(f), fit() }) by 1.2, 'out' by
+// 1/1.2, 'fit' fits it; any other does nothing. The plan page's joint bar presses its buttons through it too
+// (../still-joint/lib/tab-joint.mjs).
+export function pressZoomButton(z, view){ if (z==='in') view.zoom(1.2); else if (z==='out') view.zoom(1/1.2); else if (z==='fit') view.fit(); }
 export function listenControls(sv){
   var root=sv.root, stage=sv.stage;
-  root.querySelector('.sv-ctl').addEventListener('click', function(ev){
+  // a still drawing has no toolbar of its own: its page's −, + and Fit drive it
+  var ctl=root.querySelector('.sv-ctl');
+  if (ctl) ctl.addEventListener('click', function(ev){
     var b=ev.target.closest('button'); if(!b) return;
-    var z=b.getAttribute('data-z'), ar=b.getAttribute('data-ar');
-    if (z==='in') zoomBy(sv, 1.2); else if (z==='out') zoomBy(sv, 1/1.2); else if (z==='fit') fitView(sv);
+    var ar=b.getAttribute('data-ar');
+    pressZoomButton(b.getAttribute('data-z'), {zoom:function(f){ zoomBy(sv, f); }, fit:function(){ fitView(sv); }});
     if (ar){ pressToggle(sv, {mode:ar, pressedBySelection:false}); showEdges(sv); writeCountLine(sv); }
   });
+  if (!stage.hasAttribute('tabindex')) stage.setAttribute('tabindex', '-1');
+  if (!sv.D.mode.selects) return;
   root.addEventListener('keydown', function(e){ if (e.key!=='Escape') return; if (sv.D.escape({edge:sv.selEdge, selected:sv.selected})==='clear') clearSelection(sv); else goUp(sv); });
   stage.addEventListener('click', function(e){ if (sv.moved) return; var onEmpty=e.target===sv.svg || (e.target.tagName==='rect' && !e.target.closest('.card')); if (onEmpty) clearSelection(sv); });
-  if (!stage.hasAttribute('tabindex')) stage.setAttribute('tabindex', '-1');
 }

@@ -92,7 +92,7 @@ function openUsesSaid(uses) {
 // What closing the current milestone is, said when it is ready to close: who does what, and what closing writes; then
 // the real-use issues still open on it. Its source is the slice skill's close, skills/slice/SKILL.md, "When the
 // milestone's last slice lands": a change there changes this sentence.
-const readyLine = (m, uses) => `<p class="ready">Ready to close, on your word: Claude walks the product as a newcomer, reviews the code's structure and reads the tests for cases that catch nothing, you pick what becomes an issue, then it closes ${escapeHtml(m.version)}, writes the release notes and places the waiting issues on milestones.${openUsesSaid(uses)}</p>`;
+const readyLine = (m, uses) => `<p class="ready">Ready to close, on your word: Claude walks the product as a newcomer; you type /roadkeeper:tidy-up in a session started in auto mode, and it lands the code's upkeep and asks you about what it skipped; then Claude closes ${escapeHtml(m.version)}, writes the release notes and places the waiting issues on milestones.${openUsesSaid(uses)}</p>`;
 
 // The bar under the line: the slices' track, filled to its share done, then, past a gap, the release's tenth drawn as
 // a planned milestone's marker, the word "release" under it.

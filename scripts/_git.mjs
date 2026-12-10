@@ -9,7 +9,7 @@
 
 import { execFileSync } from "node:child_process";
 import { accessSync, closeSync, constants, openSync, readSync, statSync } from "node:fs";
-import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 
 export const GIT_TIMEOUT = 10000; // milliseconds one `git` call may take, unless its caller bounds it (gitWithin)
 const MAX_PATH_FOLDERS = 1000; // PATH folders looked in for a program
@@ -44,15 +44,16 @@ export const git = (args, cwd, own = {}) => gitWithin(args, cwd, { own });
 // throws when git is not on the PATH, fails or runs out, an error whose `code` is "ETIMEDOUT" when it ran out. The
 // opened repository's config cannot turn it into a program: the keys that run one are pinned (`core.fsmonitor`, `core.hooksPath`, `log.showSignature`), the
 // `GIT_*` variables that point git elsewhere (a hook's GIT_DIR) are dropped, and nothing is fetched. `own`, the
-// caller's own variables, set after the drop (a temporary index, say).
-export function gitWithin(args, cwd, { own = {}, timeout = GIT_TIMEOUT }) {
+// caller's own variables, set after the drop (a temporary index, say); `input`, bytes fed to git, none when not given.
+// Output past Node's default cap a call (1 MiB) throws.
+export function gitWithin(args, cwd, { own = {}, timeout = GIT_TIMEOUT, input }) {
   const program = findProgram("git");
   if (!program) throw new Error("git is not on the PATH");
   const kept = Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith("GIT_"));
   const env = Object.assign(Object.create(null), Object.fromEntries(kept), own, { GIT_NO_LAZY_FETCH: "1" });
   return execFileSync(program, ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/nonexistent",
     "-c", "log.showSignature=false", ...args], {
-    cwd, encoding: "utf8", timeout, stdio: ["ignore", "pipe", "ignore"],
+    cwd, encoding: "utf8", timeout, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"],
     env, windowsHide: true,
   }).trim();
 }
@@ -79,13 +80,25 @@ function askEveryGitPath(dir) {
   return said;
 }
 
+// The paths git said for the folder `dir`, asked once (askEveryGitPath): kept by the folder asked as the system spells
+// it, and by the worktree's root git said, so a caller handed git's own spelling of the root (`C:/x` for `C:\x`) reads
+// the same answer; another folder of the same worktree is asked again.
+function askGitPathsOnce(dir) {
+  const folder = resolve(dir);
+  if (!keptGitPaths.has(folder)) {
+    const said = askEveryGitPath(folder);
+    keptGitPaths.set(folder, said);
+    if (said.top && !keptGitPaths.has(resolve(said.top))) keptGitPaths.set(resolve(said.top), said);
+  }
+  return keptGitPaths.get(folder);
+}
+
 // The absolute path git keeps for the folder `dir`, `name` one of GIT_PATH_WORDS'. Git is asked once for all four per
-// folder in a process (askEveryGitPath), every git call dropping the caller's GIT_* variables (gitWithin), so the
-// folder alone decides the answer; when that call fails each is asked alone. An answer is kept for the process's life;
-// a failure throws as git does and is never kept.
+// folder in a process, the worktree's root sharing its answer (askGitPathsOnce), every git call dropping the caller's GIT_* variables (gitWithin), so the
+// worktree alone decides the answer; when that call fails each is asked alone. An answer is kept for the process's
+// life; a failure throws as git does and is never kept.
 export function findGitPath(dir, name) {
-  if (!keptGitPaths.has(dir)) keptGitPaths.set(dir, askEveryGitPath(dir));
-  const kept = keptGitPaths.get(dir);
+  const kept = askGitPathsOnce(dir);
   if (!kept[name]) kept[name] = git(["rev-parse", "--path-format=absolute", ...GIT_PATH_WORDS[name]], dir);
   return kept[name];
 }

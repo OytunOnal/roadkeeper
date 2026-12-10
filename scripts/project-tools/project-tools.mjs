@@ -31,7 +31,7 @@ import { recordsDir } from "../_files.mjs";
 import { branches } from "../_hook.mjs";
 import { readTracker } from "../_tracker.mjs";
 import { globMatch, recordedEdges, report } from "../structure/structure.mjs";
-import { counted, differenceLines, listedByFile } from "./lib/case-outcome-lines.mjs";
+import { counted, differenceLines, listedByFile, listStopLines, sayStop, showCrashText } from "./lib/case-outcome-lines.mjs";
 import { COMMANDS_FILE, isTestsStep, namesDocTest } from "./lib/commands-fields.mjs";
 import { NOT_A_PROJECT, readCommands } from "./lib/commands-file.mjs";
 import {
@@ -60,8 +60,8 @@ import { firstRedStep } from "./lib/steps-run.mjs";
 import { slowestLines, totalLine } from "./lib/test-run-lines.mjs";
 import { isPathFromRoot } from "./lib/json-shapes.mjs";
 import {
-  inPool, makeSharedPool, namedFilesSplit, projectCodeFile, runBeforeTests, runFileKeeping, runFileWhole,
-  runTreeBeforeTests, testFileMatcher, testSetup, testsStepRun, treeCases, worktreeRunLists, worktreeTests,
+  listWorktreeRunLists, listWorktreeTests, makeProjectCodeMatcher, makeSharedPool, makeTestFileMatcher, runBeforeTests,
+  runFileKeeping, runFileWhole, runInPool, runTestsStep, runTreeBeforeTests, runTreeCases, setUpTests, splitNamedFiles,
 } from "./lib/test-run.mjs";
 import { isTreeKept } from "./lib/kept-trees.mjs";
 import { testedTree } from "./lib/tested-tree.mjs";
@@ -69,9 +69,10 @@ import {
   NOT_IN_REPOSITORY, borrowInstall, checkouts, findInstallRefusal, worktreeInstall, worktreeRoot,
 } from "./lib/worktree.mjs";
 
-// The lines the runs say, handed to each run (lib/test-run.mjs's testSetup, lib/steps-run.mjs's firstRedStep): the
+// The lines the runs say, handed to each run (lib/test-run.mjs's setUpTests, lib/steps-run.mjs's firstRedStep): the
 // cases' (lib/case-outcome-lines.mjs), the steps' (lib/step-lines.mjs) and the `{tests}` step's (lib/test-run-lines.mjs).
-const RUN_WORDS = Object.freeze({ counted, differenceLines, listedByFile, passLine, failLines, totalLine, slowestLines });
+const RUN_WORDS = Object.freeze({
+  counted, differenceLines, listedByFile, listStopLines, sayStop, showCrashText, passLine, failLines, totalLine, slowestLines });
 
 // The adapters the use cases call, handed to each as one object (lib/red-before.mjs, lib/same-cases.mjs,
 // lib/recorded-base.mjs, lib/reader-tests.mjs, lib/green-doc-tests.mjs, lib/landing.mjs, lib/green-rerun.mjs): git and
@@ -83,8 +84,8 @@ const ADAPTERS = Object.freeze({
   uncommittedFiles, workingFile, workingFiles, changedFiles, nearStamp, testedTree, checkouts, pathJoin: join,
   branches, remoteHome, remoteHolds, mergeBase, redRun, stampedRecord,
   readCommands, COPY_COMMAND, RULES_COPY, copyDiffers,
-  makeSharedPool, namedFilesSplit, runTreeBeforeTests, testFileMatcher, testSetup, testsStepRun, treeCases,
-  worktreeRunLists, worktreeTests,
+  makeSharedPool, splitNamedFiles, runTreeBeforeTests, makeTestFileMatcher, setUpTests, runTestsStep, runTreeCases,
+  listWorktreeRunLists, listWorktreeTests,
   changeReaders, readerScan, readersThrough,
   findRecordsRefusal, formatUnwrittenLine, listRecordedTrees, readSuiteRecord, writeSuiteRecords,
 });
@@ -111,16 +112,18 @@ export { RUN as READER_TESTS_RUN } from "./lib/reader-tests.mjs";
 // `isTestFile(path)` whether a path from the root stays inside it and matches the test files' patterns,
 // `codeFile(absolutePath)` its path from the root when it is the project's code, else null, `testFiles()` every test
 // file of the worktree by its path from the root, `runBefore(say)` beforeTests' steps run, `runWhole(run)` a file run
-// by runTests, `runKeeping(run)` by runCases with the cases `run.keep` names, `runSideBySide(tasks)` each task run, one
-// per processor at a time, a promise of their results in the tasks' order; or { refused }, the line saying why not.
+// by runTests, `runKeeping(run)` by runCases with the cases `run.keep` names, each a promise of { ran, cases, stop,
+// crash }, its file's early stop { step, found } and its run's crash { found, lastLines }, each null for none
+// (lib/test-run.mjs's runFile), `runSideBySide(tasks)` each task run, one per processor at a time, a promise of their
+// results in the tasks' order; or { refused }, the line saying why not.
 export function testFileRuns(dir) {
-  const setup = testSetup({ dir, matches: globMatch, words: RUN_WORDS });
+  const setup = setUpTests({ dir, matches: globMatch, words: RUN_WORDS });
   if (setup.refused) return { refused: setup.refused };
   const { root, commands, said, patternsLine, isTest } = setup;
   return { root, patternsLine, noInstallLine: said, selectsCases: Boolean(commands.runCases),
-    isTestFile: (path) => isPathFromRoot(path) && isTest(path), codeFile: projectCodeFile(setup),
-    testFiles: () => worktreeTests(setup), runBefore: (say) => runBeforeTests(setup, say),
-    runWhole: (run) => runFileWhole(setup, run), runKeeping: (run) => runFileKeeping(setup, run), runSideBySide: inPool };
+    isTestFile: (path) => isPathFromRoot(path) && isTest(path), codeFile: makeProjectCodeMatcher(setup),
+    testFiles: () => listWorktreeTests(setup), runBefore: (say) => runBeforeTests(setup, say),
+    runWhole: (run) => runFileWhole(setup, run), runKeeping: (run) => runFileKeeping(setup, run), runSideBySide: runInPool };
 }
 
 // A pool its callers share, one run per processor at a time across all of them (lib/test-run.mjs): same-cases' two
@@ -128,7 +131,8 @@ export function testFileRuns(dir) {
 export { makeSharedPool } from "./lib/test-run.mjs";
 
 // The remote-tracking ref of a remote's default branch in the worktree at `root`, `remoteHome(root, remote, home)`: ""
-// when the remote's name can hold none or the clone holds none.
+// when the remote's name can hold none, the clone holds none, or git fails; an answer git gave is kept for the process's
+// life.
 export { remoteHome } from "./lib/landing-asks.mjs";
 
 // The check at write's refusal of the file just written at `file`, an absolute path, judged by its project's
@@ -166,9 +170,9 @@ export function linkInstall(dir, say) {
 }
 
 // The install folder `folder` of the worktree at `root`, the main checkout's linked in where it is a linked worktree
-// with none and the two pin the same packages: { from, said }; and the root of the worktree holding a folder, null
-// outside one (lib/worktree.mjs).
-export { worktreeInstall, worktreeRoot } from "./lib/worktree.mjs";
+// with none and the two pin the same packages: { from, said }; the root of the worktree holding a folder, null outside
+// one; and `sameClone(root, dir)`, whether the worktree at `root` belongs to the clone holding `dir` (lib/worktree.mjs).
+export { sameClone, worktreeInstall, worktreeRoot } from "./lib/worktree.mjs";
 
 // whether the project holds dependency rules: anything at their path, so a link there reads as the check's unread line
 const holdsRules = (root) => { try { lstatSync(join(root, "docs", "roadkeeper", "dependency-rules.md")); return true; } catch { return false; } };
@@ -181,6 +185,13 @@ function structurePasses(root, say) {
   for (const line of said.lines) say(line);
   return !said.failed;
 }
+
+const STRUCTURE_CHECK = "the structure check"; // the step a structure red names in its red run
+
+// The structure check run before the first step of a green, its run without the tests and a rerun (structurePasses),
+// then `steps()` when it passes: a promise of null when all passed, else the red run to record, the structure check's
+// when it went red there (lib/green-stamp.mjs's redRun).
+const runAfterStructureCheck = (root, say, steps) => structurePasses(root, say) ? steps() : Promise.resolve(redAtStep(STRUCTURE_CHECK));
 
 // whether a `git -c` or GIT_CONFIG_* setting reaches this run: its green would hold only under that setting
 const configOverridden = () => Object.keys(process.env).some((k) => k.toUpperCase().startsWith("GIT_CONFIG_"));
@@ -235,25 +246,24 @@ function ranGreen({ main, tree }, say) {
   return Boolean(record);
 }
 
-// The `{tests}` step's run of the project's tests by `tests`, testSetup's (lib/test-run.mjs), each line handed to `say`,
+// The `{tests}` step's run of the project's tests by `tests`, setUpTests's (lib/test-run.mjs), each line handed to `say`,
 // a suite record written for each passing test file on the tested tree (lib/suite-records.mjs). `run`: testedRun's.
 async function runTestsRecording(tests, run, say) {
-  const ran = await testsStepRun(tests, say);
+  const ran = await runTestsStep(tests, say);
   const unwritten = run.tree ? writeSuiteRecords(run.main, run.tree, { cases: ran.cases, suites: ran.files }) : 0;
   if (unwritten) say(formatUnwrittenLine(unwritten, "green"));
   return ran;
 }
 
 // The commands file's steps from the `from`-th (0: every one), a `{tests}` step running the project's tests by `tests`,
-// testSetup's (runTestsRecording), then the structure check: a promise of null when all passed, else the red run to
-// record (lib/green-stamp.mjs's redRun): the test files a `{tests}` step failed and the step after it, or the step that
-// went red. `run`: testedRun's.
+// setUpTests's (runTestsRecording): a promise of null when all passed, else the red run to record (lib/green-stamp.mjs's
+// redRun): the test files a `{tests}` step failed and the step after it, or the step that went red. `run`: testedRun's.
 async function stepsRed({ run, commands, tests }, say, from = 0) {
   const { root } = run;
   const steps = commands.green;
   const testsStep = tests && ((sayTests) => runTestsRecording(tests, run, sayTests));
   const { at, tests: testsRun } = await firstRedStep({ root, steps, testsStep, from, words: RUN_WORDS }, say);
-  if (at < 0) return structurePasses(root, say) ? null : redAtStep("the structure check");
+  if (at < 0) return null;
   const failed = isTestsStep(steps[at]) ? (testsRun?.failed ?? []) : [];
   return failed.length ? redOnTests(failed, at + 1) : redAtStep(stepNamed(steps, at));
 }
@@ -279,16 +289,23 @@ function finished(run, red, say) {
   return recordedRed(run, { ...red, rerun }, { say, unwritten: "its red run could not be recorded; --rerun-failed will not find it" });
 }
 
-// The rerun of the tested tree's red run (lib/green-rerun.mjs): refused, exit 2, with nothing run; else its failed test
-// files run alone, then the steps the red never reached and the structure check, the tree stamped when all pass (exit
+// The red run `red`'s failed test files run alone, then the steps it never reached: a promise of null when all passed,
+// else the rerun's red run (lib/green-stamp.mjs's redRun). `greenRun`: stepsRed's { run, commands, tests }.
+async function rerunRed(greenRun, red, say) {
+  const ran = await runTestsStep(greenRun.tests, say, red.files);
+  if (!ran.passes) return redOnTests(ran.failed, null);
+  return red.next === null ? null : stepsRed(greenRun, say, red.next);
+}
+
+// The rerun of the tested tree's red run (lib/green-rerun.mjs): refused, exit 2, with nothing run; else the structure
+// check, then its failed test files run alone and the steps the red never reached, the tree stamped when all pass (exit
 // 0), else red (exit 1), the rerun recorded on the red run. `inputs`: greenInputs' { commands, tests }.
 async function rerunGreen(run, inputs, say) {
   const { refusal, red } = rerunnableRedRun({ ...run, tests: inputs.tests, recordedEdges, adapters: ADAPTERS });
   if (refusal) { say(`green: ${refusal}`); return 2; }
-  const ran = await testsStepRun(inputs.tests, say, red.files);
-  const after = ran.passes && red.next !== null ? await stepsRed({ run, ...inputs }, say, red.next) : null;
-  if (ran.passes && !after) return stamped(run, say, red);
-  const rerun = ran.passes ? { date: now(), failed: after.files, step: after.step } : { date: now(), failed: ran.failed, step: null };
+  const after = await runAfterStructureCheck(run.root, say, () => rerunRed({ run, ...inputs }, red, say));
+  if (!after) return stamped(run, say, red);
+  const rerun = { date: now(), failed: after.files, step: after.step };
   return recordedRed(run, { ...red, rerun }, { say, unwritten: "its rerun could not be recorded on its red run" });
 }
 
@@ -303,8 +320,9 @@ const UNKEPT_LINE = "green: this tree is not kept in .run/tested-trees/: a later
 // refused with nothing run. A rules copy differing from the plugin's is red with nothing run, before the stamp is read,
 // so a plugin's new rules reach a stamped tree; a tree the green stamp holds is green with nothing run; a `docTests` or
 // `notDocTests` entry naming no file is red with nothing run; a tree differing from a stamped one only in files no step
-// reads (lib/near-stamp.mjs) runs its doc tests alone; any other is first held to the doc-test lists, red there with
-// nothing run, then runs every step, then the structure check (lib/green-doc-tests.mjs). A `["{tests}"]` step runs the
+// reads (lib/near-stamp.mjs) runs its doc tests alone, no structure check; any other is first held to the doc-test
+// lists, red there with nothing run (lib/green-doc-tests.mjs), then to the structure check, red there with no step run,
+// then runs every step. A `["{tests}"]` step runs the
 // project's test files by `runTests`, as red-before and same-cases do (lib/test-run.mjs); a commands file holding one,
 // or `docTests`, that cannot run them is refused. A red run of the steps or the doc tests is recorded for the tree;
 // `rerun`, the green reruns that record's failed test files instead (rerunGreen).
@@ -322,18 +340,19 @@ export async function green(dir, say, { rerun = false } = {}) {
   if (!docTestListsPass({ root, commands, named: lists.named, ...USE_CASE_BUNDLE }, say)) return 1;
   if (nearRead?.uncompared) say(formatUncomparedLine(nearRead));
   if (commands.runTests && !commands.green.some(isTestsStep)) say(NO_TESTS_STEP_LINE);
-  return finished(run, await stepsRed({ run, commands, tests }, say), say);
+  return finished(run, await runAfterStructureCheck(root, say, () => stepsRed({ run, commands, tests }, say)), say);
 }
 
 // The green's steps but the tests in the worktree holding `dir`, each line handed to `say`: a promise of its exit code,
-// 0 passed, 1 red, 2 refused with nothing run. Every `green` step but `["{tests}"]` runs in order, then the structure
-// check, as the green runs them, stopping at the first red one; a tree the green stamp holds runs nothing. It writes no
+// 0 passed, 1 red, 2 refused with nothing run. The structure check, then every `green` step but `["{tests}"]` in order,
+// as the green runs them, stopping at the first red one; a tree the green stamp holds runs nothing. It writes no
 // stamp and records no red run, so a rerun never reads it.
 export async function greenWithoutTests(dir, say) {
   const { code, run, commands } = startedGreen(dir, say);
   if (code !== undefined) return code;
   const withoutTests = { ...commands, green: commands.green.filter((s) => !isTestsStep(s)) };
-  if (await stepsRed({ run, commands: withoutTests, tests: null }, say)) { say("green: red"); return 1; }
+  const red = await runAfterStructureCheck(run.root, say, () => stepsRed({ run, commands: withoutTests, tests: null }, say));
+  if (red) { say("green: red"); return 1; }
   say("green: passed without the tests; no stamp written");
   return 0;
 }
@@ -351,6 +370,9 @@ export function readNamedInstall(root) {
   const { commands, refused } = readCommands(root);
   return refused ? { refused } : { install: commands.install };
 }
+
+// The stack the commands file of the project at `root` names; null when the reader refuses the file or finds none.
+export const readStack = (root) => readCommands(root).commands?.stack ?? null;
 
 // What a landing on the default branch is held to in the project at the worktree root `root`: null when nothing, the
 // root holding no Roadkeeper docs folder or no commands file; else { patterns }, the commands file's readByNothing,

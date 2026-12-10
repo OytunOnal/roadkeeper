@@ -23,7 +23,7 @@ export const onOneLine = (text) => String(text).replace(/\s+/g, " ").trim();
 // A text's paragraphs, in order: its lines as readerLines splits them, parted at each blank line.
 const paragraphsOf = (text) => readerLines(text).join("\n").split(/\n\s*\n/);
 
-// The text a Summary is read from: a spec's, what follows its `## Problem Statement` heading, which /to-spec writes;
+// The text a Summary is read from: a spec's, what follows its `## Problem Statement` heading, which `/mattpocock-skills:to-spec` writes;
 // any other body whole.
 function readSummarySource(body) {
   const lines = readerLines(body);

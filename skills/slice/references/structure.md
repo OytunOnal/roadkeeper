@@ -1,6 +1,6 @@
 # Structure
 
-How a project's modules are laid out, checked and planned. Uses the vocabulary of `codebase-design` (interface, depth, seam, adapter), Module, Deep module, Entry and Mixed levels from `${CLAUDE_PLUGIN_ROOT}/GLOSSARY.md`, plus one word:
+How a project's modules are laid out, checked and planned. Uses the vocabulary of `mattpocock-skills:codebase-design` (interface, depth, seam, adapter), Module, Deep module, Entry and Mixed levels from `${CLAUDE_PLUGIN_ROOT}/GLOSSARY.md`, plus one word:
 
 - **Level**: a ring of the dependency rule, placed by what its files know (`## Levels`).
 
@@ -41,6 +41,7 @@ Copy this into the project, and keep its comments.
 - Dependencies point inward: a file depends on its own level or an inner one. A file of mixed levels counts as its outermost.
 - Two levels on the same ring never depend on each other.
 - A file names one level; a deep module may hold several.
+- A deep module's one entry is the one source file at its root; everything else sits in folders under it, which are not modules unless declared.
 - Code reaches a deep module only through its entry, a test too; what is inside it, inner modules too, is private.
 - Deep modules nested in one parent, and top deep modules, never depend on each other in a cycle.
 - An exception never hides a cycle.
@@ -104,10 +105,11 @@ The spec gets a `## Structure` section:
 
 Nothing else goes in the section.
 
-1. Write the spec issue's body to a file in your scratch directory: `gh issue view <N> --json body --jq .body > <scratch>/spec.md`.
+1. Write the spec issue to two files in your scratch directory under `.run/`: its body, `gh issue view <N> --json body --jq .body > <scratch>/spec.md`, and the issue, `gh issue view <N> --json number,title,body > <scratch>/spec.json`.
 2. Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/structure-plan.mjs draw <scratch>/spec.md` in the project's tree, or with `--root <tree>` from elsewhere. It draws the plan over the current structure: existing modules in grey, new ones in colour.
-3. Put the drawing in front of the human with the spec.
-4. After the build, write the base from the default branch (`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name` names it): `git show <default>:docs/roadkeeper/structure.json > <scratch>/base.json`. Then run `node ${CLAUDE_PLUGIN_ROOT}/scripts/structure-plan.mjs check <scratch>/spec.md <scratch>/base.json` in the PR's tree, or with `--root <tree>` from elsewhere; `--no-base` goes in place of the base when the slice adds structure.json. It reports what was built but not planned, and planned but not built.
+3. Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/structure-plan.mjs page <scratch>/spec.json` the same way. It writes the plan page, the plan drawn before beside after as the Architecture tab draws it, a still drawing, and prints its absolute path, or a line saying why it drew none and what to do. Open the path in the human's default browser for `SKILL.md` step 4 with the OS's open: `Start-Process <path>` in PowerShell on Windows, `open <path>` on macOS, `xdg-open <path>` on Linux. The browser extension refuses `file://`, so the OS opens it.
+4. Put the drawing and the page in front of the human with the spec; the human approves on both.
+5. After the build, write the base from the default branch (`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name` names it): `git show <default>:docs/roadkeeper/structure.json > <scratch>/base.json`. Then run `node ${CLAUDE_PLUGIN_ROOT}/scripts/structure-plan.mjs check <scratch>/spec.md <scratch>/base.json` in the PR's tree, or with `--root <tree>` from elsewhere; `--no-base` goes in place of the base when the slice adds structure.json. It reports what was built but not planned, and planned but not built.
 
 ## Known debt
 
@@ -117,10 +119,10 @@ Nothing else goes in the section.
 
 ## At a milestone
 
-Before a milestone closes:
+The close's tidy-up run checks the structure as of the milestone's version (`skills/tidy-up/SKILL.md`, step 2):
 
-1. Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/structure-check.mjs --stamping <the milestone's version>`. A stale or unread line blocks the close until fixed.
-2. For each `coming` line (an exception about to expire), ask the human: one refactor issue per module, or one slice for all. The issues have no milestone, and the re-plan places them; each carries `architecture-reader`'s proposed fix and a `## Structure` plan with its drawing.
+1. Its architecture read runs `node ${CLAUDE_PLUGIN_ROOT}/scripts/structure-check.mjs --stamping <the milestone's version>`. A stale or unread line stops the run and blocks the close until fixed.
+2. Each `coming` line (an exception about to expire) is an item of the close's tidy-up run (`SKILL.md`, When the milestone's last slice lands), fixed by `architecture-reader`'s proposed fix; one its rule skips is asked of the human right after the run.
 
 ## Adopting
 

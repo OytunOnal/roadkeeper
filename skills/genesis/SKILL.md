@@ -11,9 +11,9 @@ A project that already has code, docs or notes starts with `adopt`, not here. If
 - **Brainstorm:** start from what the code already proves and what the new direction leaves untested; research weighs the project's own modules the way it weighs competitors.
 - **Design:** the existing UI may be one of the variants; the human still picks.
 
-The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
+The issue tracker should have been provided to you. If not, tell the user to run `/mattpocock-skills:setup-matt-pocock-skills`.
 
-- **ADR:** a decision that is hard to reverse goes to `docs/adr/`, in the `domain-modeling` format.
+- **ADR:** a decision that is hard to reverse goes to `docs/adr/`, in the `mattpocock-skills:domain-modeling` format.
 - **waiting-on-you:** written as `road` says.
 - Every stage ends by calling `road`.
 
@@ -24,7 +24,7 @@ The issue tracker should have been provided to you. If not, tell the user to run
 1. Ask four questions: is it hard to reverse? will anyone else use it? does it touch money or personal data? should it be alive in six months?
 2. Recommend **Sketch**, **Build** or **Product**; the human decides.
 3. Write the level and why as an ADR.
-4. Sketch ends here: call `prototype`. Upgrading later re-enters at stage 2.
+4. Sketch ends here: call `mattpocock-skills:prototype`. Upgrading later re-enters at stage 2.
 
 ### 2. Brainstorm
 

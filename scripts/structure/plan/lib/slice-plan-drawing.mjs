@@ -6,11 +6,8 @@
 import { printable } from "../../lib/printable.mjs";
 import { cutLevels, grouped } from "../../lib/cut-lines.mjs";
 import { pairsOf, partLevels, placed } from "../../lib/structure-model.mjs";
-import { planEdges } from "./slice-plan.mjs";
-import { insideLine, planRead } from "./plan-lines.mjs";
-
-// the drawing: the planned modules first, then their neighbours, at most this many boxes, the rest counted
-const MAX_DRAWN = 40;
+import { MAX_DRAWN, planEdges } from "./slice-plan.mjs";
+import { drawingUnread, planRead } from "./plan-lines.mjs";
 
 // The plan drawn on the current structure (`sm`, the model the spec is written against): one box per module, grouped by
 // level outermost on top; what exists grey, what the plan adds or moves to another level in colour, a seam marked.
@@ -103,12 +100,10 @@ function drawLinkLines({ planned, existing, id }) {
 
 // The plan command's draw, from the files read (plan-files.mjs, planFiles): { lines, failed }, the drawing in a mermaid
 // fence after what was unread, as mermaid comments; failed when a line was unread, so a broken plan is not approved as
-// drawn. A drawing on a structure that does not read would show the unread part as absent: said first, drawn anyway.
+// drawn (plan-lines.mjs, drawingUnread).
 export function planDrawLines(files) {
   const r = planRead(files);
   if (r.stop) return { lines: r.stop, failed: true };
-  const { plan, head, unread } = r;
-  if (head.malformed.length) unread.push(`unread    ${head.malformed.length} lines of the structure files not read: structure-check.mjs names them`);
-  for (const x of planEdges(plan, head).inside) unread.push(insideLine(x));
-  return { lines: [...grouped(unread).map((l) => `%% ${l}`), "```mermaid", slicePlanDrawing(plan, head), "```"], failed: unread.length > 0 };
+  const unread = drawingUnread(r);
+  return { lines: [...grouped(unread).map((l) => `%% ${l}`), "```mermaid", slicePlanDrawing(r.plan, r.head), "```"], failed: unread.length > 0 };
 }

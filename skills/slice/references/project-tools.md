@@ -1,6 +1,6 @@
 # Roadkeeper's tools
 
-Read this when setting up Roadkeeper's tools in a project: genesis's walking skeleton, adopt's tour, or the slice a session start asks for. The tools are the green, the merge guard, red-before, same-cases, reader-tests, the check at write, the test sweep's page, and slice-runs, the retro's table of a slice's runs; each script's header in `${CLAUDE_PLUGIN_ROOT}/scripts/` says its command. All but slice-runs read the project's `docs/roadkeeper/commands.json`; until it exists, the hooks let everything pass.
+Read this when setting up Roadkeeper's tools in a project: genesis's walking skeleton, adopt's tour, or the slice a session start asks for. The tools are the green, the merge guard, red-before, same-cases, reader-tests, the check at write, the test sweep's page, slice-runs, the retro's table of a slice's runs, and transcript-lines, the retro's transcript reader; each script's header in `${CLAUDE_PLUGIN_ROOT}/scripts/` says its command. All but slice-runs and transcript-lines read the project's `docs/roadkeeper/commands.json`; until it exists, the hooks let everything pass.
 
 Take the steps in order.
 

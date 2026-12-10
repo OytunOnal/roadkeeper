@@ -1,6 +1,7 @@
 // @level presentation
 // Roadkeeper — The Road's page, a deep module nested in The Road; this is its entry, its one interface (roadHtml,
-// MAX_PAGE), and everything under lib/ is private: the HTML drawn from the road model, with no decisions of its own.
+// MAX_PAGE, and the structure plan's page, structurePlanPageHtml), and everything under lib/ is private: the HTML drawn
+// from the road model, with no decisions of its own.
 //
 // roadHtml(view, sizeStep) draws it. `view` holds the road model (../lib/road-model.mjs, or null with no snapshot), how
 // the tracker was read, the sources read from disk (../lib/page-sources.mjs), the Architecture tab's structure part as the
@@ -30,6 +31,7 @@ import * as diagramClientFunctions from "./lib/diagram-client.mjs";
 import { inline, markdownSubset } from "./lib/markdown-subset.mjs";
 import * as roadClientFunctions from "./lib/road-client.mjs";
 import { renderBar, renderFlags, renderKpis } from "./lib/road-counters.mjs";
+import { FONTS_LINK, tokensUnreadLine } from "./lib/page-head.mjs";
 import { renderLegend } from "./lib/road-key.mjs";
 import { renderGroups } from "./lib/road-progress.mjs";
 import { roadIcon } from "./lib/road-icon.mjs";
@@ -39,6 +41,10 @@ import { YOU_TAB, issueRef, issueTitleLink, longDate } from "./lib/road-words.mj
 import * as tabsClientFunctions from "./lib/tabs-client.mjs";
 
 export const MAX_PAGE = 16 * 1024 * 1024;    // the artifact cap: a page is never written above it
+
+// The structure plan's page, a slice's plan drawn before and after (lib/structure-plan-page.mjs):
+// structurePlanPageHtml({ heading, cut, tokens, before, after }).
+export { structurePlanPageHtml } from "./lib/structure-plan-page.mjs";
 
 // ------------------------------------------------------------------ small helpers
 
@@ -176,7 +182,7 @@ const pageHead = (name, tokenCss, struct) => [
   `<meta name="viewport" content="width=device-width, initial-scale=1">`,
   `<title>${escapeHtml(titleOf(name))}</title>`,
   roadIcon(tokenCss),
-  `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">`,
+  FONTS_LINK,
   `<style>${tokenCss == null ? "" : tokenCss + "\n"}${ROAD_STYLE}${struct ? struct.css : ""}
 </style>`,
 ].join("\n");
@@ -216,7 +222,7 @@ export function roadHtml(view, sizeStep) {
 
   const body = [
     `<div class="wrap" lang="en">`,
-    tokensRead ? "" : `<p class="unread">The design tokens could not be read at ${escapeHtml(view.tokens.path)}: the page is drawn without its colours. Reinstall the Roadkeeper plugin.</p>`,
+    tokensRead ? "" : tokensUnreadLine(view.tokens.path),
     `<h1>${escapeHtml(titleOf(name))}</h1>`,
     leadOf(view.onePager),
     nav,

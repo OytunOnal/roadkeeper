@@ -1,6 +1,6 @@
 {
   "name": "roadkeeper",
-  "version": "3.4.2",
+  "version": "4.0.0",
   "description": "Runs a project from an idea to a maintained product on top of Matt Pocock's skills: each slice specced, built test-first and reviewed in a pull request, the work kept on the issue tracker and drawn as one page, The Road.",
   "author": {
     "name": "Oytun Önal"
@@ -18,7 +18,8 @@
     "./skills/retro-spec",
     "./skills/brainstorm",
     "./skills/launch",
-    "./skills/slice"
+    "./skills/slice",
+    "./skills/tidy-up"
   ],
   "hooks": "./scripts/hooks.json"
 }

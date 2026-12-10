@@ -8,6 +8,7 @@ import { controlsReplaced, cutAt, plural } from "../../_text.mjs";
 const NAME_CAP = 80; // characters of a run's name shown: an agent's description is a transcript's text
 const TRANSCRIPTS_HEADING = "Transcripts, in the table's order:"; // the list of runs' transcripts under the table
 const GREENS_HEADING = "Greens, each with its slowest test files:"; // the list of greens under the table
+const APART_HEADING = "Listed apart from the greens:"; // the list of green calls that are no greens, under the greens
 const GREEN_LINE_CAP = 200; // characters of a line listing greens shown: a test file's path is a green's printed text
 const MEGABYTE = 1024 * 1024; // bytes in a megabyte, as a line's cap is said
 const MINUTE = 60; // seconds in a minute
@@ -75,6 +76,16 @@ const listGreenLines = (runs) => runs.flatMap((run) => run.greens.flatMap((green
 // the list of greens' lines after a blank line and its heading, each cut to its cap; none when no run has a green
 const formatGreensList = (lines) => (lines.length ? ["", GREENS_HEADING, ...lines.map((line) => controlsReplaced(cutAt(line, GREEN_LINE_CAP)))] : []);
 
+// a green call listed apart's line ({ started, apart, seconds, outcome }): why, then its time and outcome
+const formatApartLine = (name, call) =>
+  controlsReplaced(`- ${name}, ${new Date(call.started).toISOString()}: ${call.apart}, ${describeGreen(call)}`);
+
+// the list of green calls listed apart from the greens, after a blank line and its heading; none when no run has one
+function formatApartList(runs) {
+  const lines = runs.flatMap((run) => run.apart.map((call) => formatApartLine(cutAt(run.name, NAME_CAP), call)));
+  return lines.length ? ["", APART_HEADING, ...lines] : [];
+}
+
 // a run's cells: its time split into waiting on the owner, with the waits' count, and the rest
 function formatCells(run) {
   const split = run.waits
@@ -92,7 +103,7 @@ const countNamesOverCap = (runs) => runs.flatMap((r) => [r.name, ...r.refused.ke
   .filter((name) => name.length > NAME_CAP).length;
 
 // what the bounds cut and the read skipped ({ linesSkipped, linesUnparsed, transcriptsUnreadable, foldersUnlisted,
-// descriptionsUnreadable, transcriptsLeft, linksNotRead, namesCut, printedCut }, beside the caps a line's bytes and the
+// descriptionsUnreadable, transcriptsLeft, sessionsUnsearched, linksNotRead, namesCut, printedCut }, beside the caps a line's bytes and the
 // transcripts read are held to: { lineBytesCap, transcriptCap }), a line each, or a line saying nothing was
 function describeCuts(cuts) {
   const lines = [];
@@ -107,25 +118,29 @@ function describeCuts(cuts) {
   if (cuts.transcriptsLeft) {
     lines.push(`- ${plural(cuts.transcriptsLeft, "transcript")} over the cap of ${cuts.transcriptCap.toLocaleString("en-US")}, not read`);
   }
+  if (cuts.sessionsUnsearched) {
+    lines.push(`- ${plural(cuts.sessionsUnsearched, "session transcript")} over the cap of ${cuts.transcriptCap.toLocaleString("en-US")} not searched for the label's call`);
+  }
   return lines.length ? ["Skipped or shortened while reading:", ...lines] : ["Nothing was skipped or shortened while reading."];
 }
 
-// The table for `number`'s retro: its title, its window ({ from, to, said }), a row per run ({ name, calls, seconds,
-// path, greens, and its waits: { waited, waits } }), each run's transcript listed, the greens listed with their
-// slowest test files, and what the read skipped or shortened.
+// The table for `number`'s retro: its title, its window ({ from, to, sentence }), a row per run ({ name, calls, seconds,
+// path, greens, apart, and its waits: { waited, waits } }), each run's transcript listed, the greens listed with their
+// slowest test files, the green calls listed apart from them, and what the read skipped or shortened.
 export function formatRunsTable(number, window, { runs, cuts }) {
   const head = ["Run", "Calls", "Time", "Waiting on you", "The rest", "Greens", "Test runs", "Refused", "Lint fixes", "Exited non-zero", "Denied", "Tool errors", "Repeated failed calls"];
   const listed = listGreenLines(runs);
   return [
     `# Slice runs, #${number}`,
     "",
-    `Window: ${new Date(window.from).toISOString()} to ${new Date(window.to).toISOString()}, ${window.said}.`,
+    `Window: ${new Date(window.from).toISOString()} to ${new Date(window.to).toISOString()}, ${window.sentence}.`,
     "",
     formatRow(head),
     formatRow(head.map(() => "---")),
     ...runs.map((r) => formatRow(formatCells(r))),
     ...formatTranscriptsList(runs),
     ...formatGreensList(listed),
+    ...formatApartList(runs),
     "",
     ...describeCuts({ ...cuts, namesCut: countNamesOverCap(runs), printedCut: listed.filter((line) => line.length > GREEN_LINE_CAP).length }),
   ].join("\n");

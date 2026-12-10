@@ -32,7 +32,8 @@ export const SIZE_STEPS = [
 // check rules. The drawing is the code's (SOURCE): a module's other files and the edges reaching them are left out. The ends of every line come resolved from the reader
 // (fromModule, toModule, fromLevel, toLevel, fileLevels); nothing here or in the client walks a path to find its module
 // or level. A level travels as its index in the rings read innermost first, -1 for none.
-// `caps`: one size step's; a cap it leaves out takes the first step's.
+// `caps`: one size step's; a cap it leaves out takes the first step's; `caps.keptFirst`, when given, { arrows, each
+// [from, to], a module's path or a file no module holds }, the arrows the edges' cap keeps before every other.
 export function tabData(model, caps, check) {
   const limits = { ...SIZE_STEPS[0], ...caps };
   const levelIndexes = new Map(model.rings.flat().map((name, index) => [name, index]));
@@ -83,7 +84,8 @@ function comparePaths(a, b) {
   return a > b ? 1 : 0;
 }
 
-// The check's folded edges the page draws, outward first so a cap keeps what the page must show: { edgesAll, edges,
+// The check's folded edges the page draws, the kept-first arrows' first, then outward ones, so a cap keeps what the
+// page must show: { edgesAll, edges,
 // outside, notDrawn }, edges as tuples in EDGE_FIELDS' order under the cap; outside counts the edges leaving the code
 // read, notDrawn the ones reaching a module or file past the cap.
 function listDrawnEdges(model, check, { kept, byPath, looseKept, indexLevel, limits }) {
@@ -96,6 +98,9 @@ function listDrawnEdges(model, check, { kept, byPath, looseKept, indexLevel, lim
   for (const edge of model.edges) if (isCodeEdge(edge) && edgeEnds(edge).some(isUnread)) outside++;
   // each end drawn: its module kept, or its file kept among the files no module holds
   const isDrawn = (end) => (end.module ? byPath.has(end.module) : drawnLoose.has(end.file));
+  // an edge between boxes the caps' keptFirst arrows name, by module, else by its file where no module holds it
+  const keptPairs = new Set(((limits.keptFirst && limits.keptFirst.arrows) || []).map(([from, to]) => arrowKey(from, to)));
+  const isKeptFirst = (e) => keptPairs.has(arrowKey(e.fromModule != null ? kept[e.fromModule].path : e.from, e.toModule != null ? kept[e.toModule].path : e.to));
   // one from outside the code read is counted above
   const folded = [];
   for (const edge of check.edges.values()) {
@@ -109,8 +114,24 @@ function listDrawnEdges(model, check, { kept, byPath, looseKept, indexLevel, lim
       fromLevel: indexLevel(edge.fromLevel), toLevel: indexLevel(edge.toLevel),
     });
   }
-  const edgesAll = folded.sort(compareOutwardFirst);
+  const edgesAll = folded.sort((x, y) => isKeptFirst(y) - isKeptFirst(x) || compareOutwardFirst(x, y));
   return { edgesAll, edges: edgesAll.slice(0, limits.maxEdges).map((e) => EDGE_FIELDS.map((f) => e[f])), outside, notDrawn };
+}
+
+// The arrows of `arrows` ([from, to], a module's path or a file no module holds) breaking the entry rule, by the check's
+// rulings of their file edges: each [from, to, mark], red where an edge's breach is uncovered or its exception due,
+// else orange, excepted.
+export function listEntryBreaks(check, arrows) {
+  const wanted = new Set(arrows.map(([from, to]) => arrowKey(from, to))), marks = new Map();
+  for (const edge of check.edges.values()) {
+    if (!edge.rulings.has("past-entry")) continue;
+    const [from, to] = edgeEnds(edge).map((end) => end.module || end.file), key = arrowKey(from, to);
+    if (!wanted.has(key)) continue;
+    const mark = markException(edge.until === null ? null : { due: edge.rulings.has("due") });
+    // a red edge makes its arrow red; an orange one only an arrow not marked yet
+    if (!marks.has(key) || drawsRed(mark)) marks.set(key, [from, to, mark]);
+  }
+  return [...marks.values()];
 }
 
 // an edge's mark by its rulings: inward, else by the exception covering it, which sets its review point
@@ -212,4 +233,8 @@ export function drawsRed(mark) {
 // the order of file edges: an outward one first, then by mark, highest first. The page embeds it by its source.
 export function compareOutwardFirst(x, y) {
   return (y.mark === MARK.outward) - (x.mark === MARK.outward) || y.mark - x.mark;
+}
+// an arrow's key, its two ends' boxes joined by a line break, which no path holds. The page embeds it by its source.
+export function arrowKey(from, to) {
+  return from + '\n' + to;
 }

@@ -19,12 +19,15 @@ import { structurePath } from "../../lib/structure-path.mjs";
 const MAX_PLAN = 200;
 // a spec is a page or two of prose: a megabyte is far past one
 export const SPEC_CAP = 1024 * 1024;
+// the plan's drawings, the mermaid text and the page, draw at most this many boxes: the planned modules first, then
+// their neighbours, the rest counted
+export const MAX_DRAWN = 40;
 // the three plan lines, anchored on fixed words and backticks so a long line costs its length; a level is a name as
 // dependency-rules.md's levels are, a module line names the levels the slice adds to the module or touches in it
 // (`@application @infrastructure`), and an edge's kind is one structure.json knows
 const LEVEL = LEVEL_NAME.source.slice(1, -1);
 // - module `path` @level … — what it holds
-const MODULE_LINE = new RegExp(String.raw`^-\s+module\s+\x60([^\x60]+)\x60\s+(@${LEVEL}(?:\s+@${LEVEL})*)(?:\s+[—–-]\s+.*)?$`);
+const MODULE_LINE = new RegExp(String.raw`^-\s+module\s+\x60([^\x60]+)\x60\s+(@${LEVEL}(?:\s+@${LEVEL})*)(?:\s+[—–-]\s+(.*))?$`);
 // - edge `from` → `to` — kind
 const EDGE_LINE = new RegExp(String.raw`^-\s+edge\s+\x60([^\x60]+)\x60${ARROW}\x60([^\x60]+)\x60\s+[—–-]\s+(${EDGE_KINDS.join("|")})(?:\b.*)?$`);
 // - seam `module` — production: …; test: …
@@ -43,8 +46,9 @@ const NOT_PLAN = "not a plan line: the section holds plan lines only — - modul
 // One at the start of a line outside a fence is unread wherever it stands, since it can hide the section itself.
 const HIDDEN = /^ {0,3}<(?:!|\?|(?:script|style|pre|textarea)(?:[\s>]|$))/i;
 
-// { modules: [{ path, levels, line }], edges: [{ from, to, kind, line }], seams: [{ path, line }], found, malformed }
-// — `found` is whether the spec has its `## Structure` section
+// { modules: [{ path, levels, holds, line }], edges: [{ from, to, kind, line }], seams: [{ path, line }], found,
+// malformed } — a module's `holds` its line's words after the dash, "" for none; `found` is whether the spec has its
+// `## Structure` section
 export function slicePlan(spec) {
   const modules = [], edges = [], seams = [], malformed = [];
   const lines = String(spec || "").replace(/^\uFEFF/, "").split(/\r\n|\r|\n/);
@@ -88,7 +92,7 @@ function planLine(line, n) {
   if ((m = MODULE_LINE.exec(line))) {
     const p = structurePath(m[1]);
     if (p.why) return { what: `a module's path ${p.why}` };
-    return { module: { path: p.path, levels: [...new Set(m[2].split(/\s+/).map((l) => l.slice(1)))], line: n } };
+    return { module: { path: p.path, levels: [...new Set(m[2].split(/\s+/).map((l) => l.slice(1)))], holds: m[3] || "", line: n } };
   }
   if ((m = EDGE_LINE.exec(line))) {
     const f = structurePath(m[1]), t = structurePath(m[2]);

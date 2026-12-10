@@ -14,7 +14,7 @@ Done when the direction and the list of what changes are written down.
 
 ## 2. Inventory
 
-Hand the direction to the **inventory** agent.
+Open `mattpocock-skills:code-review` and `mattpocock-skills:codebase-design` with the Skill tool. Hand the direction to the **inventory** agent, with two paths: `SKILL.md` in the folder the loaded `code-review` names, and `SKILL.md` in `improve-codebase-architecture/` beside `codebase-design`'s folder (the Skill tool refuses that skill).
 
 Done when `docs/roadkeeper/inventory.md` exists and every verdict cites its evidence.
 

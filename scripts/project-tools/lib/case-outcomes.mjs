@@ -1,5 +1,5 @@
 // @level domain
-// Roadkeeper — test cases read by name: a crashed file's made unknown, and compared between two trees. A case is its
+// Roadkeeper — test cases read by name: a crashed or stopped file's made unknown, and compared between two trees. A case is its
 // file and its id; its outcomes are every outcome its id took in its file, in order, so a case run over several inputs
 // compares as a list; an unknown case always differs. An id gone from one file and new in another, once among each
 // tree's unmatched cases, is a moved case, compared across its files. Their lines are case-outcome-lines.mjs's.
@@ -30,6 +30,11 @@ export function crashedFiles(cases, files) {
 // The cases, each of a file `crashOf` holds UNKNOWN, its detail that file's crash.
 export const unknownMarked = (cases, crashOf) =>
   cases.map((c) => (crashOf.has(c.file) ? { ...c, outcome: UNKNOWN, detail: crashOf.get(c.file) } : c));
+
+// The cases, each of a file `stopOf` holds (early-stops.mjs' stops) UNKNOWN and marked `stopped`, its detail the exit
+// that stopped its file.
+export const markStopped = (cases, stopOf) => cases.map((c) => (stopOf.has(c.file)
+  ? { ...c, outcome: UNKNOWN, stopped: true, detail: `stopped early by process.exit(${stopOf.get(c.file).code})` } : c));
 
 // Why a case took its outcome: a failing or unknown case's detail, a skipped case's reason; null for a pass.
 function reasonOf(testCase) {

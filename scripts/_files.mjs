@@ -1,6 +1,6 @@
 // @level infrastructure
-// Roadkeeper — reading and writing files safely: the plain-directory test, the docs/roadkeeper folder, the plain-file read, the
-// inside-the-root test and the whole-file write; a path's real path, whether anything lies at it, its path from a root
+// Roadkeeper — reading and writing files safely: the plain-directory test, the docs/roadkeeper folder, the plain-file read,
+// the read of a file a command was given, the inside-the-root test and the whole-file write; a path's real path, whether anything lies at it, its path from a root
 // it lies in, and whether a link lies on the way to it.
 //
 // Text from a repository or a tracker is a stranger's: read only from plain files with no link on the way, and
@@ -8,7 +8,8 @@
 
 import { randomBytes } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { controlsReplaced } from "./_text.mjs";
 
 // The path with its links resolved, or the path as given when it cannot be.
 export const realPath = (p) => { try { return realpathSync(p); } catch { return p; } };
@@ -53,14 +54,46 @@ export function recordsDir(root) {
   return isPlainDir(root, dir) ? dir : null;
 }
 
+// What lstat reads of the plain file at `path`; null when it is a link or not a file. Throws as lstat does: ENOENT when
+// nothing lies there.
+export function readPlainFileStats(path) {
+  const stats = lstatSync(path);
+  return stats.isSymbolicLink() || !stats.isFile() ? null : stats;
+}
+
 // A plain file's text, with no byte-order mark and LF line endings, or null when it is absent, a link, not a file or
 // over the cap.
 export function readPlainFile(path, cap) {
   try {
-    const st = lstatSync(path);
-    if (st.isSymbolicLink() || !st.isFile() || st.size > cap) return null;
+    const stats = readPlainFileStats(path);
+    if (!stats || stats.size > cap) return null;
     return readFileSync(path, "utf8").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   } catch { return null; }
+}
+
+// Why the file at `file` a command was given cannot be read, the fix first, `noun` naming it ("a run record") and
+// `shown` the path as given; null when it lies inside `root`, with no link on the way, a plain file of at most `cap` bytes.
+function findGivenFileFault(root, file, { noun, cap, shown }) {
+  const rest = relative(root, file);
+  const isOutside = !rest || rest.startsWith("..") || isAbsolute(rest);
+  if (isOutside) return `give ${noun} inside the project; ${shown} lies outside it`;
+  if (!noLinkOnTheWay(root, file)) return `give ${noun} with no link on its way from the project's root; ${shown} has one`;
+  let stats = null;
+  try { stats = readPlainFileStats(file); } catch { /* no file there: said below */ }
+  if (!stats) return `give ${noun} that is a plain file; ${shown} is none`;
+  return stats.size > cap ? `give ${noun} of at most ${cap / 1024 / 1024} MB; ${shown} is over it` : null;
+}
+
+// The file a command was given, `given`, read from `dir` when relative, the root when no `dir`: { file, shown, text },
+// `shown` its path from `root`; or { refused }, the line naming the fix, when findGivenFileFault finds one or it
+// cannot be read. `noun` and `cap` as findGivenFileFault takes them; `given` is shown with its controls replaced.
+export function readGivenFile({ root, dir = root, given }, { noun, cap }) {
+  const file = resolve(dir, given);
+  const shown = controlsReplaced(given);
+  const fault = findGivenFileFault(root, file, { noun, cap, shown });
+  const text = fault ? null : readPlainFile(file, cap);
+  if (text === null) return { refused: fault ?? `give ${noun} that can be read; ${shown} cannot` };
+  return { file, shown: pathFrom(root, file), text };
 }
 
 // Writes `text` to `path` whole, its folder made: into a temporary file in the same folder, then renamed into place, so

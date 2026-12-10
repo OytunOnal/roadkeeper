@@ -5,7 +5,7 @@
 
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { COVERAGE_READERS } from "./coverage-readers.mjs";
+import { COVERAGE_READERS } from "../coverage-readers/coverage-readers.mjs";
 
 // The run folders under `work`, the coverage read as `project` ({ root, codeFile }) names the project's code:
 // `make({ file, keep, name })`, each reader's folder made under the run's folder `name` names, { run, folder }, `run`

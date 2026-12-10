@@ -10,8 +10,8 @@
 // A routed line is laned as its runs in order, each across the one before it, each { h, at, from, to, laned }:
 // whether it runs across (h); its place across its corridor (at: its y running across, else its x); its two ends along
 // it, in the line's way (from, to); and whether it takes a lane (laned): a run between two of the corridors' nodes does;
-// an end's stub, from its box to its port's node, keeps its port's place, and the runs beside it in its corridor take
-// lanes clear of it.
+// an end's stub, from its box to its port's node, keeps its port's place; the run carrying straight on from it shares
+// that place where no other line's run is there, and the other runs beside it in its corridor take lanes clear of it.
 
 import { makeNoExtra } from "./tab-layout.mjs";
 
@@ -155,22 +155,43 @@ export function measureClosestFit(lanes, fit) {
   return Math.min(fits[0], fits[1]);
 }
 // assignLanes: the lanes of a bundle's runs about its line (`place`: line, spacing, and side where the lanes keep to one
-// side of it), by where each starts, the stubs first at their own places: each other run takes the first lane, in the
-// order 0, 1, -1, 2, -2 and on, the spacing apart from the line (0, -1, 1, -2, 2 for a run leaning before it, findRunLean;
-// 0, 1, 2 or 0, -1, -2 on one side), that no run overlapping it sits within the spacing of. Each run's lane (of: a
-// number of spacings from the line, null for a stub) and place (at), in the bundle's order, and the least and most
+// side of it), the stubs first at their own places, then the runs carrying straight on from their own line's stub in
+// their corridor (listLaningOrder): each such run keeps its stub's place where no run overlapping it sits within the
+// spacing of it, so it shares its stub's line; every other run, and one whose stub's place is taken, takes the first
+// lane, in the order 0, 1, -1, 2, -2 and on, the spacing apart from the line (0, -1, 1, -2, 2 for a run leaning before
+// it, findRunLean; 0, 1, 2 or 0, -1, -2 on one side), that no such run sits within the spacing of. Each run's lane (of:
+// a number of spacings from the line, null for a stub) and place (at), in the bundle's order, and the least and most
 // lane (lo, hi).
 export function assignLanes(bundle, place) {
-  var of = bundle.map(function () { return null; }), at = bundle.map(function (run) { return run.at; }), taken = [];
+  var of = bundle.map(function () { return null; }), at = bundle.map(function (run) { return run.at; }), taken = [], held = { taken: taken, at: at };
   bundle.forEach(function (run, n) { if (run.pinned) taken.push(n); });
-  bundle.forEach(function (run, n) {
-    if (run.pinned) return;
-    var lane = 0, side = run.lean < 0 ? -1 : 1;
-    for (var k = 0; isLaneTaken(bundle, { taken: taken, at: at }, { run: run, place: place.line + lane * place.spacing, spacing: place.spacing }); k++) lane = pickNextLane(k, place.side || 0, side);
+  var order = listLaningOrder(bundle);
+  order.stubbed.forEach(function (n) {
+    if (isLaneTaken(bundle, held, { run: bundle[n], place: bundle[n].at, spacing: place.spacing })) return;
+    of[n] = (bundle[n].at - place.line) / place.spacing; taken.push(n);
+  });
+  order.stubbed.concat(order.rest).forEach(function (n) {
+    if (of[n] !== null) return;
+    var run = bundle[n], lane = 0, side = run.lean < 0 ? -1 : 1;
+    for (var k = 0; isLaneTaken(bundle, held, { run: run, place: place.line + lane * place.spacing, spacing: place.spacing }); k++) lane = pickNextLane(k, place.side || 0, side);
     of[n] = lane; at[n] = place.line + lane * place.spacing; taken.push(n);
   });
   var lanes = of.filter(function (n) { return n !== null; });
   return { of: of, at: at, lo: lanes.length ? Math.min.apply(null, lanes) : 0, hi: lanes.length ? Math.max.apply(null, lanes) : 0 };
+}
+// listLaningOrder: a bundle's runs that take lanes, by their index in it, in its order: those whose own line's stub lies
+// in their corridor in the bundle (stubbed), so each carries straight on from it, and the rest.
+export function listLaningOrder(bundle) {
+  var stubs = bundle.filter(function (run) { return run.pinned; }), out = { stubbed: [], rest: [] };
+  bundle.forEach(function (run, n) {
+    var stubbed = stubs.some(function (stub) { return isSameCorridorLine(stub, run); });
+    if (!run.pinned) out[stubbed ? 'stubbed' : 'rest'].push(n);
+  });
+  return out;
+}
+// isSameCorridorLine: whether two runs of a bundle (bundleByCorridor's) are one line's, in one corridor.
+export function isSameCorridorLine(a, b) {
+  return a.k === b.k && a.h === b.h && a.at === b.at;
 }
 // pickNextLane: the lane a run tries after its k-th try (assignLanes): on one side (`oneSide` 1 or -1), k + 1 lanes that
 // way; else 1, -1, 2, -2 and on, each the other way for a run leaning before its line (`lean` -1).
@@ -179,10 +200,11 @@ export function pickNextLane(k, oneSide, lean) {
   return lean * (k % 2 ? -(k + 1) / 2 : (k + 2) / 2);
 }
 // isLaneTaken: whether a place (`ask`: the run asking, the place, the spacing) is taken in a bundle: a run of `held` (its
-// taken runs, by their index, and their places) overlapping the asking run sits within the spacing of it.
+// taken runs, by their index, and their places) overlapping the asking run sits within the spacing of it. The asking
+// line's own stub in its corridor takes no place from it, so a run carrying straight on from it shares its line.
 export function isLaneTaken(bundle, held, ask) {
   return held.taken.some(function (n) {
-    var other = bundle[n], overlaps = other.lo <= ask.run.hi && ask.run.lo <= other.hi;
+    var other = bundle[n], ownStub = other.pinned && isSameCorridorLine(other, ask.run), overlaps = !ownStub && other.lo <= ask.run.hi && ask.run.lo <= other.hi;
     return overlaps && Math.abs(held.at[n] - ask.place) < ask.spacing - 1e-6;
   });
 }

@@ -2,9 +2,10 @@
 // Roadkeeper — a Claude Code transcript's entry read as the facts the counts take: whether it is a message or a call,
 // the assistant's, typed by the owner or the session resuming an agent; its tool calls; its tool results, each with
 // its outcome and, in error, its failure's kind by how it opens; the end of a call a task notification names; and the
-// hook a lint fix comes from. Only these readers know how Claude Code writes an entry.
+// hook a lint fix comes from. An entry's parts are read through the transcripts module, the one reader of how Claude
+// Code writes them.
 
-import { findToolCalls, findToolResults, readResultText } from "./entry-parts.mjs";
+import { findToolCalls, findToolResults, readResultText } from "../../transcripts/transcripts.mjs";
 
 const COMMAND_CAP = 10000; // characters of a call's command read: a command run by hand is a line or a few
 const EXIT = /^Exit code (\d{1,3})/; // a shell call's error result opening when its command exited non-zero

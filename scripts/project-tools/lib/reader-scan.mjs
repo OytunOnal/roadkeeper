@@ -1,6 +1,6 @@
 // @level infrastructure
 // Roadkeeper — the reader scan: the test files whose own text names a changed file, by its path or, when names count,
-// by one of its exported names (reader-rule.mjs), reading only the test files' own text; or, where the project records
+// by one of its exported names (../reader-rule/reader-rule.mjs), reading only the test files' own text; or, where the project records
 // its edges, the test files reaching a changed file through them, reading the test helpers too.
 // Every file is read only as a plain file inside the root with no link on the way, up to CAP; a file over it is said,
 // its name shown safe, and skipped.
@@ -10,8 +10,8 @@ import { join } from "node:path";
 import { readPlainFile } from "../../_files.mjs";
 import { workingFile } from "./commit-tree.mjs";
 import { shownName } from "../../_text.mjs";
-import { namingText } from "./naming-text.mjs";
-import { exportedNames, namesSibling, namingPattern, readersThroughEdges, testHelpers } from "./reader-rule.mjs";
+import { exportedNames, namesSibling, namingPattern, namingText, readersThroughEdges, testHelpers }
+  from "../reader-rule/reader-rule.mjs";
 
 const CAP = 512 * 1024; // bytes of one file read: many times the largest suite
 
@@ -39,7 +39,7 @@ const textReader = (root, said) => (path) => {
 // readers, said }, `read` the count of test files read, `readers` each test file naming a changed file as { file,
 // reads }, `reads` the changed paths it names, in the tests' order, `said` a line for each file over CAP. `byNames`:
 // whether a changed file's exported names count, else its path alone. `readsComments`: whether a test's comments and
-// docstrings count, else they are dropped first (naming-text.mjs, namingText).
+// docstrings count, else they are dropped first (reader-rule.mjs, namingText).
 export function readerScan({ root, tests, changed, byNames, readsComments }) {
   const said = [];
   const textOf = textReader(root, said);

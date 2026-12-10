@@ -1,7 +1,8 @@
 // @level infrastructure
 // Roadkeeper — the tracker: read through `gh`, cleaned into one snapshot shape, kept in docs/roadkeeper/issues.json; its
 // milestones renamed through `gh`. A read takes the issues, their parents, the milestones, and the timeline of each open
-// issue in flight wearing `waiting-on-you`, for the day the label was last added. A list of issues or milestones that
+// issue in flight wearing `waiting-on-you`, for the day the label was last added; a page with no answer, or out of its
+// call's time, is read once more. A list of issues or milestones that
 // came back incomplete fails the read (checkIssuesWhole, checkMilestonesWhole); a timeline that did leaves that issue's
 // day unread. The session line's read (readTrackerForCounts) takes only what the line counts, within the hook's time,
 // and writes nothing.
@@ -18,12 +19,12 @@ import { todayLocal } from "./_clock.mjs";
 import { insideRoot, readPlainFile, replaceFile, recordsDir } from "./_files.mjs";
 import { findProgram, mainCheckout } from "./_git.mjs";
 import { WAITING_LABEL, inFlightWaitingOnYou } from "./_milestones.mjs";
+import { GH_TIMEOUT, startTrackerRead } from "./_start-tracker-read.mjs";
 import { cutAt, isCalendarDate, shownName } from "./_text.mjs";
-import { FAILURE_KIND, isFailureKind } from "./_tracker-failure-kinds.mjs";
+import { FAILURE_KIND, isFailureKind, makeIncompleteError } from "./_tracker-failure-kinds.mjs";
 
 export const SNAPSHOT = "docs/roadkeeper/issues.json"; // the last read, in the records folder, for an offline draw
 const SNAPSHOT_CAP = 64 * 1024 * 1024; // bytes of a snapshot read back
-const GH_TIMEOUT = 60000;              // milliseconds one `gh` call may take
 // bounds on a stranger's tracker
 const MAX_ISSUES = 2000;               // issues read
 const MAX_MILESTONES = 1000;           // milestones read
@@ -31,7 +32,8 @@ const MAX_TITLE = 300;                 // characters of a title
 const MAX_BODY = 20000;                // characters of an issue or milestone body
 const MAX_COMMENTS = 20;               // the last comments of an issue
 const MAX_COMMENT = 4000;              // characters of a comment
-const GH_OUTPUT = 256 * 1024 * 1024;   // bytes one `gh` call may print: 2000 issues with their bodies and comments fit
+const GH_OUTPUT = 256 * 1024 * 1024;   // bytes one `gh` call may print: the count read's 2000 issues with their bodies fit
+const PAGE_ALLOWANCE = 15000;          // milliseconds a full read gains per page read: the slowest page seen, 3.8 s, on a day 3.6 times slower
 
 // The real runner: one `gh` call within the time it is given, `gh` found by findProgram (scripts/_git.mjs). A test
 // hands readTracker an in-memory one instead.
@@ -55,8 +57,9 @@ const GH_AUTH_EXIT = 4; // gh's exit when it holds no login
 const NOT_ON_GITHUB = /none of the git remotes configured for this repository/;
 // what gh says when it is refused its login, or holds none
 const SIGNED_OUT = /gh auth login|\bHTTP 401\b/;
-// what gh says when no answer came: a server's error answer, or a connection failed or gh's own wait timed out
-const NO_ANSWER = /\bHTTP 5\d\d\b|error connecting to|dial tcp|no such host|connection (?:refused|reset)|i\/o timeout|TLS handshake timeout|Client\.Timeout|deadline exceeded/i;
+// what gh says when no answer came: a server's error answer, a connection failed or broken off by GitHub (its HTTP/2
+// stream cancelled), or gh's own wait timed out
+const NO_ANSWER = /\bHTTP 5\d\d\b|error connecting to|dial tcp|no such host|connection (?:refused|reset)|i\/o timeout|TLS handshake timeout|Client\.Timeout|deadline exceeded|stream error: stream ID \d+; CANCEL/i;
 // what gh says when GitHub limits its reads: HTTP 429, and a 403's "API rate limit exceeded" or "secondary rate limit",
 // as gh's client ("HTTP 403: ...") and `gh api` ("gh: ... (HTTP 403)") print them; GraphQL's "API rate limit already
 // exceeded"; gh's own "GitHub API rate limit exceeded" and "rate limited"
@@ -67,8 +70,8 @@ const NOT_FOUND = /\bHTTP 404\b/;
 // The kind of a failed read (FAILURE_KIND): the kind an incomplete list was thrown with (incomplete); else, from what
 // `gh` threw, no git remote on GitHub, not signed in, gh missing (no program to run), out of time (the read stopped
 // waiting: ETIMEDOUT, from its own budget or a call's timeout), rate limited, not found (a 404, only for a read naming
-// one issue, the option `namesIssue`), no answer (a server's error answer, a failed connection, gh's own timeout), or
-// other.
+// one issue, the option `namesIssue`), no answer (a server's error answer, a failed or broken-off connection, gh's own
+// timeout), or other.
 function classifyFailure(error, { namesIssue = false } = {}) {
   const thrown = error || {};
   if (isFailureKind(thrown.kind)) return thrown.kind;
@@ -82,7 +85,12 @@ function classifyFailure(error, { namesIssue = false } = {}) {
   return NO_ANSWER.test(said) ? FAILURE_KIND.noAnswer : FAILURE_KIND.other;
 }
 
-const PER_PAGE = 100; // the most a REST list gives in one page
+// the kinds of a failed call a second read may clear
+const CLEARED_BY_READING_AGAIN = new Set([FAILURE_KIND.noAnswer, FAILURE_KIND.outOfTime]);
+
+// whether a failed call's kind (classifyFailure) is one a second read may clear: no answer, or the call out of time
+const isClearedByReadingAgain = (error) => CLEARED_BY_READING_AGAIN.has(classifyFailure(error));
+
 const MAX_EVENTS = 1000; // events of an issue's timeline read, ten pages
 
 // The last time `waiting-on-you` was added to issue `n`, from its timeline's `labeled` events read by `upTo`, or null
@@ -113,22 +121,26 @@ function parentOf(url, name) {
   return m && m[1].toLowerCase() === name.toLowerCase() ? Number(m[2]) : null;
 }
 
-// An incomplete list's failure: the read fails as `gh` failing does, its kind (FAILURE_KIND) and its line said.
-const makeIncompleteError = (kind, said) => Object.assign(new Error(said), { kind });
-
-// A REST list's numbered thing, and whether `list` ({ items, capped }) lacks number `n`: a list cut at its cap is whole
-// as far as the snapshot reads (MAX_ISSUES, MAX_MILESTONES).
+// A list's numbered thing, and whether `list` ({ items, capped }) lacks number `n`: a list cut at its cap is whole as
+// far as the snapshot reads (MAX_ISSUES, MAX_MILESTONES).
 const numberOf = (x) => int(x && x.number);
 const isLacking = (list, n) => !list.capped && !list.items.some((x) => numberOf(x) === n);
 
-// Throws when `restIssues`, the REST list of issues, came back incomplete: short of its cap without an issue
-// `gh issue list` gave.
+// Throws when either list of issues came back incomplete: `restIssues`, the REST list, short of its cap without an
+// issue of `issues`, the GraphQL pages; or the pages short of theirs without an issue the REST list holds, its pull
+// requests aside.
 function checkIssuesWhole(issues, restIssues) {
-  const listed = issues.map(numberOf).filter(Boolean);
+  const listed = issues.items.map(numberOf).filter(Boolean);
   const lacked = listed.filter((n) => isLacking(restIssues, n));
   if (lacked.length) {
     throw makeIncompleteError(FAILURE_KIND.incompleteIssues,
       `GitHub's list of issues lacks ${lacked.length} of the ${listed.length} issues gh listed, #${Math.min(...lacked)} first`);
+  }
+  const held = restIssues.items.filter((x) => x && !x.pull_request).map(numberOf).filter(Boolean);
+  const unlisted = held.filter((n) => isLacking(issues, n));
+  if (unlisted.length) {
+    throw makeIncompleteError(FAILURE_KIND.incompleteIssues,
+      `GitHub's pages of issues lack ${unlisted.length} of the ${held.length} issues its list holds, #${Math.min(...unlisted)} first`);
   }
 }
 
@@ -142,41 +154,12 @@ function checkMilestonesWhole(issues, milestones) {
   }
 }
 
-// A read started within `until`: { fetched, name, url, call, upTo }, its time, the repository `gh` names and its
-// address, `call(args)`, one `gh` call given what is left of the read's time, and `upTo(endpoint, cap, isEnough)`, a
-// REST list read page by page until a short page, the cap, or a page `isEnough(page)` says ends the read,
-// { items, capped }: a tracker larger than the snapshot is never fetched whole.
-function startRead(root, until, run) {
-  // the read's time is its start: a read started later saw every write before it
-  const fetched = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-  const call = (args) => {
-    const left = Math.min(GH_TIMEOUT, until - Date.now());
-    if (left <= 0) throw Object.assign(new Error("gh took too long"), { code: "ETIMEDOUT" });
-    return run(args, root, left);
-  };
-  const repo = JSON.parse(call(["repo", "view", "--json", "nameWithOwner,url"]));
-  const name = String(repo.nameWithOwner || "");
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(name)) throw new Error(`gh named no repository: ${cutAt(name, 80)}`);
-  const upTo = (endpoint, cap, isEnough = () => false) => {
-    const items = [];
-    for (let page = 1; items.length < cap; page++) {
-      const query = `${endpoint.includes("?") ? "&" : "?"}per_page=${PER_PAGE}&page=${page}`;
-      const got = JSON.parse(call(["api", endpoint + query]));
-      if (!Array.isArray(got)) break;
-      items.push(...got);
-      if (got.length < PER_PAGE) break;
-      if (isEnough(got)) return { items: items.slice(0, cap), capped: false };
-    }
-    return { items: items.slice(0, cap), capped: items.length >= cap };
-  };
-  return { fetched, name, url: repo.url, call, upTo };
-}
-
-// the issues `gh issue list` gives in `state` (open, or all), each with `fields` only, by the read's `call` (startRead)
+// the issues `gh issue list` gives in `state` (open, or all), each with `fields` only, by the read's `call`
+// (startTrackerRead)
 const listIssues = ({ call }, state, fields) =>
   list(JSON.parse(call(["issue", "list", "--state", state, "--limit", String(MAX_ISSUES), "--json", fields])));
 
-// every milestone, by the read's `upTo` (startRead): { items, capped }
+// every milestone, by the read's `upTo` (startTrackerRead): { items, capped }
 const readMilestones = ({ upTo, name }) => upTo(`repos/${name}/milestones?state=all`, MAX_MILESTONES);
 
 // each issue of the REST list's `items` by number to its parent (parentOf)
@@ -191,16 +174,17 @@ function shapeTracker(read, { issues, parents, milestones }) {
 }
 
 // the tracker as `gh` returns it, before any cleaning, each issue with its parent and its `waitingSince`; each call is
-// given what is left of the read's time
+// given what is left of the read's time, which each try of a page lengthens by PAGE_ALLOWANCE; a page failing as a second
+// read may clear (isClearedByReadingAgain) is read once more
 function fetchTracker(root, until, run) {
-  const read = startRead(root, until, run);
-  const issues = listIssues(read, "all", "number,title,state,stateReason,labels,milestone,body,url,createdAt,closedAt,comments");
-  // `gh issue list` gives no parent; the REST list does, its pull requests counted against the cap too
+  const read = startTrackerRead(root, { until, allowance: PAGE_ALLOWANCE, isClearedByReadingAgain }, run);
+  const issues = read.issuePages(MAX_ISSUES);
+  // the pages give no parent; the REST list does, its pull requests counted against the cap too
   const restIssues = read.upTo(`repos/${read.name}/issues?state=all`, MAX_ISSUES);
   const milestones = readMilestones(read);
   checkIssuesWhole(issues, restIssues);
-  checkMilestonesWhole(issues, milestones);
-  return shapeTracker(read, { issues, parents: restParents(restIssues.items, read.name), milestones: milestones.items });
+  checkMilestonesWhole(issues.items, milestones);
+  return shapeTracker(read, { issues: issues.items, parents: restParents(restIssues.items, read.name), milestones: milestones.items });
 }
 
 // The tracker as the session line counts it, before any cleaning: every issue with no body and no comment, the open
@@ -210,7 +194,7 @@ function fetchTracker(root, until, run) {
 // slice too many never stops a milestone being ready to close; but a milestone whose only issues are closed tickets
 // reads as ready.
 function fetchTrackerForCounts(root, until, run) {
-  const read = startRead(root, until, run);
+  const read = startTrackerRead(root, { until }, run);
   const open = listIssues(read, "open", "number,body,parent");
   const bodies = new Map(open.map((i) => [i && i.number, i && i.body]));
   const parents = new Map(open.map((i) => [i && i.number, parentOf(i && i.parent && i.parent.url, read.name)]));
@@ -307,15 +291,15 @@ function stampSeen(snap, previous) {
   return snap;
 }
 
-// The tracker read live within `budget` milliseconds and written whole to the tree's own snapshot, unless a newer read
-// is on disk; offline, or when `gh` fails, the tree's snapshot (readTreeSnapshot). Never throws: { snap, live, error,
-// failure, fromMainCheckout }, where error is `gh`'s own first line, failure its kind (classifyFailure), both null with no
-// failure, and fromMainCheckout says the snapshot read is the main checkout's. `run(args, root, left)` makes one gh call
-// and returns what it printed.
-export function readTracker(root, offline, { budget = 4 * GH_TIMEOUT, run = gh } = {}) {
+// The tracker read live within `floor` milliseconds plus PAGE_ALLOWANCE for each try of a page, and written whole to the
+// tree's own snapshot, unless a newer read is on disk; offline, or when `gh` fails, the tree's snapshot
+// (readTreeSnapshot). Never throws: { snap, live, error, failure, fromMainCheckout }, where error is `gh`'s own first
+// line, failure its kind (classifyFailure), both null with no failure, and fromMainCheckout says the snapshot read is the
+// main checkout's. `run(args, root, left)` makes one gh call and returns what it printed.
+export function readTracker(root, offline, { floor = GH_TIMEOUT, run = gh } = {}) {
   if (offline) return { ...readTreeSnapshot(root), live: false, error: null, failure: null };
   try {
-    const snap = cleanAndStamp(root, fetchTracker(root, Date.now() + budget, run));
+    const snap = cleanAndStamp(root, fetchTracker(root, Date.now() + floor, run));
     const path = join(root, SNAPSHOT);
     if (insideRoot(root, path) && !newerReadOnDisk(root, snap)) replaceFile(path, JSON.stringify(snap, null, 1) + "\n");
     return liveResult(snap);
@@ -346,14 +330,14 @@ const findPathIssueOrNull = (path) => {
 };
 
 // A read of the repository's REST lists within `budget` milliseconds, for a command needing what the snapshot leaves
-// out (an issue's timeline): `list(path, cap, isEnough)`, startRead's `upTo` on `repos/<repository>/<path>`. When `gh`
-// fails, throws an Error carrying `gh`'s own first line, its `kind` (classifyFailure) and `issue`, { number,
+// out (an issue's timeline): `list(path, cap, isEnough)`, startTrackerRead's `upTo` on `repos/<repository>/<path>`.
+// When `gh` fails, throws an Error carrying `gh`'s own first line, its `kind` (classifyFailure) and `issue`, { number,
 // repository }, the issue a path read names, else null.
 export function openTrackerRead(root, budget, run = gh) {
   const wrapFailure = (e, issue = null) =>
     Object.assign(new Error(ghError(e)), { kind: classifyFailure(e, { namesIssue: issue !== null }), issue });
   let read;
-  try { read = startRead(root, Date.now() + budget, run); } catch (e) { throw wrapFailure(e); }
+  try { read = startTrackerRead(root, { until: Date.now() + budget }, run); } catch (e) { throw wrapFailure(e); }
   const list = (path, cap, isEnough) => {
     try { return read.upTo(`repos/${read.name}/${path}`, cap, isEnough); } catch (e) {
       const number = findPathIssueOrNull(path);

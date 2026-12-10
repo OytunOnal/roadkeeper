@@ -6,6 +6,8 @@ First, add `docs/roadkeeper/structure.json text eol=lf` to the project's `.gitat
 
 A JavaScript, TypeScript, Astro or Python project runs Roadkeeper's, in its root or on the tree `--root` names: `node ${CLAUDE_PLUGIN_ROOT}/scripts/structure.mjs [--root <path>] [--packages <folder>]`, a relative `--packages` read from that tree. The command reads every JavaScript, TypeScript, Astro and Python file from the root, but what `## Ignore` names, `.`-names and node_modules. It reads them with the project's own dependency-cruiser and TypeScript when it holds a JavaScript, TypeScript or `.astro` file, `@astrojs/compiler` when it holds an `.astro` file; with `--packages`, with the packages in that folder; with none, in the folder holding the commands file's `install` when its last part is `node_modules`, else in the root; and a `.py` file with the Python 3 on the PATH. In a linked worktree with no install in that folder, it borrows the main checkout's, as borrow-install does. It writes `docs/roadkeeper/structure.json`, stamped, its `tool` naming each reader that ran. `## Tests` sorts out the tests.
 
+At a session's `git commit`, the plugin's `structure-at-commit` hook runs this command in the tree being committed and stages `structure.json`; when it refuses a commit, its message's first line is the step. What it acts on and refuses: the opening comment of `${CLAUDE_PLUGIN_ROOT}/scripts/structure-at-commit.mjs`.
+
 ## structure.json
 
 ```json

@@ -3,12 +3,18 @@
 // Roadkeeper — the retro's table of a slice's runs: one row a run, the session and each agent, with its calls and its
 // time (as "42 s", "11 min 37 s" or "4 h 28 min"), split into waiting on you (a session's from its last reply, the owner's own message before or a question
 // box's answer, the latest, to each message the owner typed, and from each question box to its answer; an agent's from its hand-back to the session's
-// message resuming it) and the rest, its greens with their times and outcomes, its test runs
+// message resuming it) and the rest, its greens with their times and outcomes (only runs on a tree the slice ships: a
+// green exiting 2 with its "leave out" line, refused for its options, and a shape run (GLOSSARY.md), its --root under a
+// `.run/` folder, are listed apart; a green run through a script file is not counted), its test runs
 // (reader-tests --run, red-before, same-cases, or a test file run by name with the commands file's `runTests`
 // program and `tests` pattern) counted with their time and any with no end, its hook
 // refusals (GLOSSARY.md) and lint fixes by hook, and its failed calls by kind (exited non-zero, denied, tool errors,
-// repeated), read from the transcripts Claude Code keeps for the project, cut to the slice window (GLOSSARY.md); under
-// the table, each run's transcript, then each green with the slowest test files it printed.
+// repeated), read from the transcripts Claude Code keeps for the project, cut to the slice window (GLOSSARY.md): it
+// opens at the owner's last typed message before the slice's first `active` label, in the session whose `gh issue edit
+// … --add-label active` call added it, searched an hour back from the label and never past that session's call adding
+// `active` to another issue; with none found, at the label; under
+// the table, each run's transcript, then each green with the slowest test files it printed, then the green calls
+// listed apart.
 //   node slice-runs.mjs <N> [--root <path>]                          the slice's window, from the tracker; <N> its
 //                                                                    spec's number once specced, else its issue's
 //   node slice-runs.mjs <N> --from <time> [--to <time>] [--root <path>]   a window given by hand, for work never labelled
@@ -34,13 +40,17 @@
 // The cap it was made for: Roadkeeper's own transcript folder, 4.49 GB in 2,097 transcripts, one of them 1.77 GB. On
 // a slice window of 2026-11-19, from its tracker labels, its tracker reads included, timed whole by PowerShell's
 // Measure-Command: idle (CPU 6% before the run, 2 node processes running), 8.0 s first and 5.8 s run again;
-// under load (a review agent's run, with other review agents running beside it), 22.3 s.
+// under load (a review agent's run, with other review agents running beside it), 22.3 s. With the window opened at the
+// owner's message, on a slice of the workshop's (2026-12-04, the folder's session transcript 2.15 GB), timed whole by a script's own
+// clock, another builder's agent running beside it: 19.2 s first and 16.8 s run again, of which finding the label's
+// session and the owner's message took 3.7 s and 3.6 s, the tracker's window read 9.4 s and 9.3 s; idle (no other
+// node process running), timed whole by PowerShell's Measure-Command, 17.2 s first and 16.5 s run again.
 // Writes: the table into .run/retro-<N>/slice-runs.md under the tree, whole, and prints it.
 
 import { basename, join } from "node:path";
 import { insideRoot, readPlainFile, recordsDir, replaceFile } from "./_files.mjs";
 import { rootOption } from "./_root-option.mjs";
-import { buildSliceRunsTable, readSliceWindow } from "./slice-runs/slice-runs.mjs";
+import { buildSliceRunsTable, openAtOwnersMessage, readSliceWindow } from "./slice-runs/slice-runs.mjs";
 import { globMatch } from "./structure/structure.mjs";
 
 const COMMANDS_FILE = "docs/roadkeeper/commands.json"; // the project's commands file, read for how it runs its tests
@@ -48,10 +58,13 @@ const COMMANDS_CAP = 1024 * 1024; // bytes of the commands file read: a project'
 
 // what --help prints
 const USAGE = `usage: node slice-runs.mjs <N> [--from <time> [--to <time>]] [--root <path>]
-  <N>            the slice's number: its spec's once specced, else its issue's; the window runs from its first
-                 active label to when the slice gives the label up or the next issue gets one, or now
+  <N>            the slice's number: its spec's once specced, else its issue's; the window runs from the owner's
+                 last typed message before its first active label, in the session that added it (else from the
+                 label), to when the slice gives the label up or the next issue gets one, or now
   --from, --to   the window given by hand, for work never labelled active; --to defaults to now
   --root         the project's tree, else the working directory
+Greens count only runs on a tree the slice ships: a green refused for its options (exit 2 with its "leave out"
+line) and a shape run (--root under a .run/ folder) are listed apart; a green run through a script file is not counted.
 Prints the table and writes it into .run/retro-<N>/slice-runs.md.
 `;
 
@@ -84,11 +97,13 @@ function parseArgs(argv) {
 // the window the times given by hand name, else the spec's slice window read from the tracker
 function chooseWindow(root, given) {
   const now = Date.now();
-  if (given.from !== null) return { from: given.from, to: given.to ?? now, said: "given by hand" };
+  if (given.from !== null) return { from: given.from, to: given.to ?? now, sentence: "given by hand" };
   if (given.to !== null) fail("slice-runs.mjs: --to needs --from");
   const read = readSliceWindow(root, given.number, now);
   if (read.refused) fail(`slice-runs.mjs: ${read.refused} — no table written.`);
-  return read.window;
+  const opened = openAtOwnersMessage(root, read.window, process.env);
+  if (opened.refused) fail(`slice-runs.mjs: ${opened.refused} — no table written.`);
+  return opened.window;
 }
 
 // the commands file's text parsed, or the command stops
