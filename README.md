@@ -26,9 +26,9 @@ Roadkeeper keeps a project planned, tested and reviewed across Claude Code sessi
 - **Plans in versions.** Each version is named by what the product can do and holds a few slices. New ideas wait until the next re-plan. The version number tells you what changed: the first number rises only when you have to do something.
 - **Builds slice by slice.** A slice is questioned with you until every decision is made, written as a spec, built test-first and reviewed for spec and security in a pull request. If it changes the code's structure, you approve its plan as a before-and-after drawing. You see what it changes before it merges.
 - **Checks real use.** A merged slice counts as done only once it has been used for real.
-- **Learns from each slice.** A retro reads the slice's sessions and proposes changes to your checks and rules. It only brings you what keeps coming back.
+- **Learns from each slice.** A retro reads the slice's whole work, its sessions, reviews and merge, and proposes changes to your checks and rules; every retro due runs at once. It only brings you what keeps coming back.
 - **Closes each version.** A critique walks the product as a first-time user. Then `/roadkeeper:tidy-up` runs unattended: it reads the architecture, the tests and the code against your standards, and lands each fix as its own merge, each on a passing build and each revertable. It asks you only about fixes that would change a written decision, and its report says what it landed, what it skipped and what the run cost.
-- **Keeps the architecture honest.** Code follows clean architecture's dependency rule and is grouped into modules behind one entry file. A structure check enforces both on every merge for JavaScript, TypeScript, Astro and Python.
+- **Keeps the architecture honest.** Code follows clean architecture's dependency rule and is grouped into modules behind one entry file. A structure check enforces both on every merge for JavaScript, TypeScript, Astro, Python and C#.
 - **Shows everything on one page.** The Road, drawn from your tracker and code: progress by version, what waits on you, and the architecture.
 - **Supports the product after launch.** `/roadkeeper:steward` traces each bug report to the promise it broke and offers fixes; ideas become candidates for the next version.
 
@@ -82,7 +82,6 @@ Before a version's close, start the session in auto mode with your repository tr
 
 ## Where it is going
 
-- v4.1.0 — A retro runs once for every slice due and reads its whole work, and a green runs less
 - v4.2.0 — The test sweep reads every project, and Roadkeeper pays its small debts
 - v4.2.1 — Roadkeeper's tools say what they did, and a slice runs without a hand
 - v4.2.2 — Roadkeeper's skills and the Architecture tab read short and plain

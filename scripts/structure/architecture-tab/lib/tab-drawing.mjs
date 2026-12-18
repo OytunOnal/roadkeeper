@@ -6,15 +6,14 @@
 //
 // The page embeds each function here by its own source (architecture-tab.mjs), in one scope with its five parts': the
 // counting (tab-counts.mjs), the words (tab-words.mjs), the detail (tab-panel.mjs), the geometry (tab-layout.mjs) and
-// the routes (tab-routes.mjs, with its corridors, tab-corridors.mjs, its search, tab-route-search.mjs, and its lanes,
-// tab-lanes.mjs).
+// the routing (../routing/routing.mjs, with its corridors, search and lanes).
 
+import { pickArrowPath, routeView } from "../routing/routing.mjs";
 import { drawingOf } from "./tab-counts.mjs";
 import { MARK } from "./tab-data.mjs";
 import { chooseLayoutOptions, chooseRelationMarker, layOutBoxes, listShownRows, markPlannedArrow, placeBox, readBoxContent, sizeBox, spanBands, writeBandWords } from "./tab-layout.mjs";
 import { listPanelBlocks } from "./tab-panel.mjs";
 import { placeLayoutOptions, readPlaces } from "./tab-places.mjs";
-import { pickArrowPath, routeView } from "./tab-routes.mjs";
 import { arrowWords, chipWords, countWords, cycleLines, levelNames, pageOf } from "./tab-words.mjs";
 
 // The drawing of the view's data `V`, `measure(text, role)` giving a text's width in a role's font: title, pkg (a

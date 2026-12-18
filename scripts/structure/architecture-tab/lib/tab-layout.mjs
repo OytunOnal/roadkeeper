@@ -1,7 +1,7 @@
 // @level presentation
 // Roadkeeper — the Architecture drawing's geometry, a part of its one embedded entry (tabDrawing, tab-drawing.mjs): it sizes
 // the boxes, lays them out in the bands, and gives an arrow's curve from box to box, spread where curves share a box's
-// side, and a declared relation's straight line, which a line takes where it is not routed (tab-routes.mjs), and a
+// side, and a declared relation's straight line, which a line takes where it is not routed (../routing/routing.mjs), and a
 // declared relation's marker. Pure.
 //
 // The page embeds each function here by its own source, in one scope with the entry's (architecture-tab.mjs) and the
@@ -41,7 +41,7 @@ export function listShownRows(span, boxes, none) {
 // With the places, the bands' tops and heights and the drawing's size, it gives the spacing the routes read: where the
 // boxes start (left), the gap between two columns (gx) and a band's padding (pad).
 //
-// `o.extra`, where given, widens gaps the routes' lanes need (tab-lanes.mjs), each line and column kept as it was
+// `o.extra`, where given, widens gaps the routes' lanes need (../routing/routing.mjs), each line and column kept as it was
 // wrapped: x, by box id, the px added left of a box, so it and the boxes right of it in its line move right (left of
 // a spanning box's column, its column and all right of it); y, by box id, the px added above a box's line, so it and
 // the lines under it move down (above its band's first line, or a spanning box: its band's whole content); right and

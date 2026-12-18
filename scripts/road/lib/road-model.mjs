@@ -6,7 +6,7 @@
 // the nudge word them. No disk, clock, network or HTML.
 
 import {
-  BOARD, FOLD_LABEL, WAITING_LABEL, closingTally, inFlight, inFlightWaitingOnYou, inVersionOrder, isCounted, isFold, isKeptRealUse, isTicket,
+  BOARD, FOLD_LABEL, RETRO_LABEL, WAITING_LABEL, closingTally, inFlight, inFlightWaitingOnYou, inVersionOrder, isCounted, isFold, isKeptRealUse, isTicket,
   isWaiting, lastVersion, openByVersion, realUseOf, sliceOf, slicesIn, specOf, titleParts,
 } from "../../_milestones.mjs";
 import { cutAt, daysBetween, escapeForPattern, isCalendarDate } from "../../_text.mjs";
@@ -73,7 +73,8 @@ function milestonesOf(snap) {
 
 // The issues drawn: none folded, which is drawn nowhere, counted nowhere and never flagged. Each carries its
 // milestone's version (null with none), its board label, its tickets by number with how many are closed, and, in
-// flight, what it waits on: `waitsOn` (waitsOnOf), or null; else `waitsOnYou`, wearing waiting-on-you.
+// flight, what it waits on: `waitsOn` (waitsOnOf), or null; else `waitsOnYou`, wearing waiting-on-you; and
+// `isRetroDue`, whether it wears the retro label.
 function placed(snap) {
   const versions = new Map(snap.milestones.map((m) => [m.number, drawnVersion(m.title)]));
   const known = new Map(snap.issues.map((i) => [i.number, i.url]));
@@ -91,7 +92,7 @@ function placed(snap) {
     const tickets = ticketsOf.get(i.number) || [];
     return {
       ...i, version: (i.milestone && versions.get(i.milestone)) || null, board: boardOf(i),
-      tickets, ticketsClosed: tickets.filter((t) => !isOpen(t)).length, ...waits(i),
+      tickets, ticketsClosed: tickets.filter((t) => !isOpen(t)).length, ...waits(i), isRetroDue: has(i, RETRO_LABEL),
     };
   });
 }
@@ -138,9 +139,9 @@ function dueOf(metrics, today) {
 // waiting-on-you: the milestone's version, its marker's word and its close day; else null.
 function silentRealUseOf(i, milestones) {
   const m = milestones.get(i.milestone);
-  const silent = isOpen(i) && realUseOf(i) !== null && !isWaiting(i) && !waitsOnLineOf(i.body);
-  const ofClosed = Boolean(m) && m.state === "closed";
-  return silent && ofClosed ? { version: drawnVersion(m.title), marker: markerOf(m), closed: dayOf(m.closedAt) } : null;
+  const isSilent = isOpen(i) && realUseOf(i) !== null && !isWaiting(i) && !waitsOnLineOf(i.body);
+  const isOfClosedMilestone = Boolean(m) && m.state === "closed";
+  return isSilent && isOfClosedMilestone ? { version: drawnVersion(m.title), marker: markerOf(m), closed: dayOf(m.closedAt) } : null;
 }
 
 // The pattern finding `version` whole in a line: "v3.0" in "v3.0's release", never in "v3.0.1" or "xv3.0"; null with
@@ -291,19 +292,32 @@ const betsOf = (pool) => ({
   betPoolSize: pool.length,
 });
 
+// Waiting on you, of the issues drawn: `open`, today's open waiting-on-you issues, and `setAside`, those waiting on
+// something else first, named on their last line, never late, each in the order they wait, with its age; today's alone
+// are counted and late; `answered`, the closed ones, latest first, and `lateAfterDays`, the threshold.
+function groupWaiting(issues, today) {
+  const waiting = issues.filter(isWaiting);
+  const waitingOpen = waiting.filter(isOpen).sort(byWait).map((i) => ({ ...i, ...ageOf(i, today) }));
+  return {
+    open: waitingOpen.filter((i) => !waitsOnLineOf(i.body)),
+    setAside: waitingOpen.filter((i) => waitsOnLineOf(i.body)).map((i) => ({ ...i, late: false })),
+    answered: waiting.filter((i) => i.state === "CLOSED").sort(byClosed).reverse().slice(0, ANSWERED),
+    lateAfterDays: WAIT_DAYS,
+  };
+}
+
 // The groups: Done, each closed milestone's issues drawn, then those with no milestone; Now, the open issues drawn in
 // flight on any milestone or none; Next, the current milestone's other issues drawn, closed first, then queued, and how
 // many of its issues are in Now; Ahead, each later milestone's the same, the first drawn open, then the candidates. A
 // ticket, a fold, an issue closed undone and an issue specced in a spec are in none; work in flight with no milestone
-// is counted in no milestone. Waiting: the open waiting-on-you issues, today's in `open` and those set aside in
-// `setAside`, each in the order they wait; today's alone are counted and late.
+// is counted in no milestone. Waiting: groupWaiting's.
 export function roadModel(snap, today, sources) {
   const listed = milestonesOf(snap);
   const issues = placed(snap);
   const work = issues.filter(isCounted);
   const specced = specOf(snap.issues);
   const drawnIssues = drawnIssuesOf(snap, issues, specced);
-  const waiting = issues.filter(isWaiting);
+  const waiting = groupWaiting(issues, today);
   const issuesOf = (m) => work.filter((i) => i.milestone === m.number);
   const ms = tallied(listed, snap.issues, specced);
   const current = ms.open[0] || null;
@@ -316,10 +330,6 @@ export function roadModel(snap, today, sources) {
   };
   const later = drawnIssues.filter((i) => isCandidate(i) && queued(i)).sort(byNumber);
   const ahead = ms.open.slice(1).map((milestone, at) => ({ milestone, issues: drawnUnder(milestone), open: at === 0 }));
-  const waitingOpen = waiting.filter(isOpen).sort(byWait).map((i) => ({ ...i, ...ageOf(i, today) }));
-  // set aside: a waiting issue that waits on something else first, named on its last line; never late
-  const setAside = waitingOpen.filter((i) => waitsOnLineOf(i.body)).map((i) => ({ ...i, late: false }));
-  const todays = waitingOpen.filter((i) => !waitsOnLineOf(i.body));
   return {
     tracker: { fetched: snap.fetched, repo: snap.repo, url: snap.url },
     milestones: ms,
@@ -328,11 +338,11 @@ export function roadModel(snap, today, sources) {
     now: nowOf(flying),
     next: { milestone: current, issues: current ? drawnUnder(current) : [], inFlight: current ? flying.filter((i) => i.milestone === current.number).length : 0 },
     ahead: { milestones: ahead, count: ahead.reduce((n, a) => n + a.issues.length, 0), later },
-    waiting: { open: todays, setAside, answered: waiting.filter((i) => i.state === "CLOSED").sort(byClosed).reverse().slice(0, ANSWERED), lateAfterDays: WAIT_DAYS },
+    waiting,
     untriaged: snap.issues.filter((i) => isOpen(i) && (i.labels.length === 0 || has(i, "needs-triage"))).sort(byNumber),
     flags: flagsOf(snap),
     ...betsOf(gatherBetPool({ ms, issuesOf, flyingElsewhere: alongRail(flying.filter((i) => !ms.open.some((m) => m.number === i.milestone))), later })),
-    counters: countersOf({ ms, work, todays, later }, today),
+    counters: countersOf({ ms, work, todays: waiting.open, later }, today),
     due: dueOf(sources.metrics, today),
   };
 }

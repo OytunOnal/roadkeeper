@@ -1,9 +1,9 @@
 // @level domain
 // Roadkeeper — a project's commands file's fields and what each must be: the first field a parsed file breaks, as a
 // fixed line naming the file and the field, the step that fixes it first (a field of the wrong shape, a required one
-// missing, `docTests` with no `runTests` to run them), and the known fields kept, `readByNothing` defaulted; and the
-// `green` step that runs the project's tests. Fields it does not know are left alone. The stacks a `stack` may name are
-// the caller's.
+// missing, `docTests` with no `runTests` to run them), and the known fields kept, `readByNothing` and `readByStepsOnly`
+// defaulted; and the `green` step that runs the project's tests. Fields it does not know are left alone. The stacks a
+// `stack` may name are the caller's.
 
 import { isPathFromRoot } from "./json-shapes.mjs";
 
@@ -36,8 +36,9 @@ const fieldsOf = (stacks) => [
   ["beforeTests", (v) => isCommandList(v, 0), "a list of argument lists", false],
   ["lintFile", isCommand, "an argument list", false],
   ["readByNothing", isStringList, "a list of file patterns", false],
+  ["readByStepsOnly", isStringList, "a list of file patterns", false], // the step-read files: no test reads them
   ["docTests", isStringList, "a list of test files", false],
-  ["notDocTests", isStringList, "a list of test files", false], // tests naming a readByNothing path, reading none
+  ["notDocTests", isStringList, "a list of test files", false], // tests naming a readByNothing or readByStepsOnly path, reading none
   ["runLists", isStringList, "a list of file patterns", false], // files listing commands a test runs (reader-tests)
   ["install", isFolderPath, "a folder's path from the root, its parts joined by /", false],
   ["filesPerRun", isRunSize, "a whole number above 0", false],
@@ -64,12 +65,13 @@ export function brokenField(parsed, stacks) {
   return null;
 }
 
-// The known fields of a parsed file no field of which is broken (brokenField), `readByNothing` defaulted: no key from
-// the file reaches a prototype.
+// The known fields of a parsed file no field of which is broken (brokenField), `readByNothing` and `readByStepsOnly`
+// defaulted: no key from the file reaches a prototype.
 export function keptFields(parsed) {
   const commands = Object.create(null);
   for (const name of FIELD_NAMES) if (own(parsed, name)) commands[name] = parsed[name];
   commands.readByNothing ??= DEFAULT_READ_BY_NOTHING;
+  commands.readByStepsOnly ??= [];
   return commands;
 }
 

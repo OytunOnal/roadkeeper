@@ -6,7 +6,7 @@
 //
 // Pure: it takes the structure report, or the view's data (tabData, lib/tab-data.mjs), and returns the HTML, the
 // style and the page's script, embedding every function of the client's one entry (tabDrawing, lib/tab-drawing.mjs), its
-// parts (lib/tab-counts.mjs, lib/tab-words.mjs, lib/tab-panel.mjs, lib/tab-places.mjs, lib/tab-layout.mjs, lib/tab-routes.mjs with its corridors, search and lanes, lib/tab-corridors.mjs, lib/tab-route-search.mjs and lib/tab-lanes.mjs) and the client (lib/tab-dom.mjs) by its own
+// parts (lib/tab-counts.mjs, lib/tab-words.mjs, lib/tab-panel.mjs, lib/tab-places.mjs, lib/tab-layout.mjs, and the routing, routing/routing.mjs, a module of its own) and the client (lib/tab-dom.mjs) by its own
 // source. Every string in the model is the repository's text: the HTML escapes it, and the client
 // receives it as JSON and writes it with textContent and setAttribute only.
 
@@ -15,7 +15,6 @@ import { plural } from "../../_text.mjs";
 import { countInWords, escapeHtml } from "../../_words.mjs";
 import { moduleCountWords } from "../lib/module-count-words.mjs";
 import { reviewPointKind, reviewPointOrder } from "../lib/review-points.mjs";
-import * as tabCorridorsPart from "./lib/tab-corridors.mjs";
 import * as tabCountsPart from "./lib/tab-counts.mjs";
 import { arrowKey, compareOutwardFirst, drawsRed, listEntryBreaks, MARK, SIZE_STEPS, tabData } from "./lib/tab-data.mjs";
 import * as tabDomPart from "./lib/tab-dom.mjs";
@@ -23,13 +22,11 @@ import * as tabDrawingPart from "./lib/tab-drawing.mjs";
 import { STILL_CSS } from "./lib/still-css.mjs";
 import { writeStillJoint } from "./still-joint/still-joint.mjs";
 import { STILL_KEY } from "./lib/still-key.mjs";
-import * as tabLanesPart from "./lib/tab-lanes.mjs";
 import * as tabLayoutPart from "./lib/tab-layout.mjs";
 import * as tabPanelPart from "./lib/tab-panel.mjs";
 import * as tabPlacesPart from "./lib/tab-places.mjs";
-import * as tabRouteSearchPart from "./lib/tab-route-search.mjs";
-import * as tabRoutesPart from "./lib/tab-routes.mjs";
 import * as tabWordsPart from "./lib/tab-words.mjs";
+import { formatRoutingSources } from "./routing/routing.mjs";
 
 // JSON inside a script element: `<` never closes it, and the two line separators never end a JS line
 const escapeJsonForScript = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -325,4 +322,4 @@ const ORIGINALS = [`const MARK = ${JSON.stringify(MARK)};`, ...[plural, countInW
 // The page's script: the originals, then every function of the parts, each by its own source, then the client called
 // once, in one function scope of their own, so no name reaches the page's. Its value is the drawing's one entry,
 // tabDrawing: a suite runs this text and calls it.
-const STRUCTURE_JS = `(function(){\n${ORIGINALS}\n${[tabCountsPart, tabWordsPart, tabPanelPart, tabPlacesPart, tabLayoutPart, tabCorridorsPart, tabRouteSearchPart, tabLanesPart, tabRoutesPart, tabDrawingPart, tabDomPart].map(functionSources).join("\n")}\ntabDom();\nreturn tabDrawing;\n})();`;
+const STRUCTURE_JS = `(function(){\n${ORIGINALS}\n${[tabCountsPart, tabWordsPart, tabPanelPart, tabPlacesPart, tabLayoutPart].map(functionSources).join("\n")}\n${formatRoutingSources()}\n${[tabDrawingPart, tabDomPart].map(functionSources).join("\n")}\ntabDom();\nreturn tabDrawing;\n})();`;

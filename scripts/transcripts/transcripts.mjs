@@ -1,7 +1,7 @@
 // @level infrastructure
 // Roadkeeper — the transcripts module's entry: Claude Code's transcripts of a project, their folder (lib/transcript-folder.mjs),
 // their list (lib/list-transcripts.mjs), a transcript's entries in a window (lib/read-entries-in.mjs), an entry's parts
-// (lib/entry-parts.mjs), and the session whose call matched. Reads, read-only, only the project's transcript folder under Claude Code's config folder, as
+// (lib/entry-parts.mjs), an entry's facts (lib/read-entry-facts.mjs), and the session whose call matched. Reads, read-only, only the project's transcript folder under Claude Code's config folder, as
 // plain files with no link on the way from the config folder (CODING_STANDARDS.md's Security); at most MAX_TRANSCRIPTS
 // transcripts are picked for a window, listed as sessions or listed as a session's agents, the most recently written,
 // and a line over the lines' cap is skipped unparsed.
@@ -13,6 +13,7 @@ import { readEntriesIn } from "./lib/read-entries-in.mjs";
 export { findTranscriptFolder, readEntriesIn };
 export { nameRun } from "./lib/list-transcripts.mjs";
 export { findToolCalls, findToolResults, readResultText } from "./lib/entry-parts.mjs";
+export { isTypedByOwner, readEntryFacts } from "./lib/read-entry-facts.mjs";
 
 export const MAX_TRANSCRIPTS = 5000; // transcripts read: Roadkeeper's own folder held 2,087 on 2026-11-19
 

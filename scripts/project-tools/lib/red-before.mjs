@@ -67,7 +67,7 @@ export async function redBefore(call, say) {
     const { differing } = carried;
     if (differing.length) say(`red-before: ${plural(differing.length, "helper")} laid from today: ${differing.map(shownName).join(", ")}`);
     for (const f of notTests) say(`red-before: ${shownName(f)} laid from today, not run: not a test file`);
-    const cases = await runTreeCases({ ...setup, tree: scratch.tree, files: tests, results: scratch.results, label: "red-before" }, say);
+    const { cases } = await runTreeCases({ ...setup, tree: scratch.tree, files: tests, results: scratch.results, label: "red-before" }, say);
     for (const line of setup.words.listedByFile(cases)) say(line);
     say(`red-before: ${setup.words.counted(cases)}`);
     return 0;

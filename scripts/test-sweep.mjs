@@ -10,10 +10,11 @@
 // by side, then each test file a card names by its `runCases` without the cards' cases (scripts/project-tools/), each
 // run under Node's coverage (NODE_V8_COVERAGE), which every node process the run starts writes, and Python's
 // `coverage` from the Python the run starts, the project's own install: a `sitecustomize.py` first on PYTHONPATH starts
-// it in every Python process; names on each card the lines of the project's code only its cases reached in the whole
+// it in every Python process, and, in a C# project, coverlet's collector, whose Cobertura file the run's
+// `--collect "XPlat Code Coverage" --results-directory <folder>` writes there; names on each card the lines of the project's code only its cases reached in the whole
 // suite, a line counted only when every character on it ran, the test files, the folders holding them, the install,
 // installed packages and .run/ aside (scripts/test-sweep/). A card whose run's Python could not start `coverage` says its Python code was
-// not read for coverage. A commands file with no `runCases` runs no test file: each card says it was not read for
+// not read for coverage, and one whose C# run wrote no Cobertura file its C# code. A commands file with no `runCases` runs no test file: each card says it was not read for
 // coverage, naming `runCases` to add.
 // Writes under the root's .run/ only: the runs' data, removed once the lines are written or the sweep stops, and the
 // cards' lines as JSON, .run/test-sweep/card-lines.json, its path printed: each card's number, test file, cases, its

@@ -19,12 +19,11 @@
 // Lets pass: one command, whatever its options and redirections (`git show <rev>:./<path> > <file>`, `git show <commit>
 // --output=<file>`, `python x.py <<EOF`, a heredoc feeding no interpreter's program); any tool but Bash and PowerShell.
 // How a command is read, and what that reading leaves outside (and so lets pass), is `shellCommands` in scripts/_shell.mjs;
-// each command's options are read by scripts/_shell-block-reading.mjs, and judged by scripts/_judge-command-line.mjs.
+// the commands are judged by the Shell block's module (scripts/shell-block/), through its entry.
 // Acts only in a Roadkeeper project, through `runShellHook` (_hook.mjs), which reads and bounds the input. It never runs
 // the command, runs no program, writes nothing and opens no network. A command it cannot read lets it pass, said on stderr.
 
 import { runShellHook } from "./_hook.mjs";
-import { judgeCommandLine } from "./_judge-command-line.mjs";
-import { readShellBlockCommand } from "./_shell-block-reading.mjs";
+import { judgeShellCommands } from "./shell-block/shell-block.mjs";
 
-process.exitCode = await runShellHook("shell-block", ({ commands }) => judgeCommandLine(commands.map(readShellBlockCommand)));
+process.exitCode = await runShellHook("shell-block", ({ commands }) => judgeShellCommands(commands));

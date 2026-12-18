@@ -14,11 +14,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { toSlashes } from "../../../_text.mjs";
 import { isAstro } from "../../lib/source-paths.mjs";
 import { printable } from "../../lib/printable.mjs";
 import { mergeResults } from "../lib/merge-results.mjs";
 import { astroParser } from "./lib/astro-parser.mjs";
-import { posix, typescriptParser } from "./lib/typescript-parser.mjs";
+import { typescriptParser } from "./lib/typescript-parser.mjs";
 
 // the Astro compiler's package, borrowed as the other two are
 const ASTRO_COMPILER = "@astrojs/compiler";
@@ -121,7 +122,7 @@ function inRepository({ paths, baseUrl }) {
 function importOf(d, local) {
   const types = d.dependencyTypes || [], typeOnly = types.includes("type-only") || types.includes("type-import");
   if (d.couldNotResolve || !d.resolved) return { name: d.module, to: null, typeOnly, local: local(d.module) };
-  return { name: d.module, to: posix(d.resolved), typeOnly };
+  return { name: d.module, to: toSlashes(d.resolved), typeOnly };
 }
 
 // each file given that dependency-cruiser read as a root, with its imports but a core module's; it follows no import,
@@ -133,6 +134,6 @@ async function cruiseFiles({ cruise, extractTSConfig }, root, { files, tsconfig,
   const result = await cruise(files, options, {}, config ? { tsConfig: extractTSConfig(config) } : {});
   const output = typeof result.output === "string" ? JSON.parse(result.output) : result.output;
   const given = new Set(files);
-  return output.modules.filter((m) => given.has(posix(m.source)) && !m.matchesDoNotFollow)
-    .map((m) => ({ file: posix(m.source), imports: m.dependencies.filter((d) => !d.coreModule).map((d) => importOf(d, local)) }));
+  return output.modules.filter((m) => given.has(toSlashes(m.source)) && !m.matchesDoNotFollow)
+    .map((m) => ({ file: toSlashes(m.source), imports: m.dependencies.filter((d) => !d.coreModule).map((d) => importOf(d, local)) }));
 }

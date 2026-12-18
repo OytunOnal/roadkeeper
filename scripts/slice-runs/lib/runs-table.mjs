@@ -2,8 +2,10 @@
 // Roadkeeper — the retro's table of a slice's runs, as Markdown, each run's transcript listed under it, and what the
 // read skipped or shortened.
 
-import { describeHeadingAsTime, readSlowestFile } from "../../_slowest-lines.mjs";
+import { HEADING, LABEL_LENGTH } from "../../_slowest-files-report.mjs";
 import { controlsReplaced, cutAt, plural } from "../../_text.mjs";
+
+const RUN_SECONDS = "run's seconds"; // the heading's words for a run's own seconds, said as a time by the table
 
 const NAME_CAP = 80; // characters of a run's name shown: an agent's description is a transcript's text
 const TRANSCRIPTS_HEADING = "Transcripts, in the table's order:"; // the list of runs' transcripts under the table
@@ -55,12 +57,14 @@ function describeTestRuns(testRuns) {
   return `${plural(testRuns.length, "run")}, ${describeTime(seconds)}${noEnd ? `, ${noEnd} no end seen` : ""}`;
 }
 
-// a slowest test file's line the green printed, its seconds said as a time ("5 min 44 s  tests/x-test.py"); any other
-// line as printed
-function describeSlowestLine(line) {
-  const read = readSlowestFile(line);
-  return read ? `${describeTime(read.seconds)}  ${read.file}` : line;
-}
+// a green's slowest-files heading without its label, its seconds said as a time ("each its run's time"); any other
+// line as given
+const describeHeadingAsTime = (line) =>
+  (line.startsWith(HEADING.slice(LABEL_LENGTH)) ? line.replaceAll(RUN_SECONDS, "run's time") : line);
+
+// a slowest test file the green printed ({ seconds, file }), its seconds said as a time ("5 min 44 s  tests/x-test.py");
+// any other line, a string, as printed
+const describeSlowestLine = (line) => (typeof line === "string" ? line : `${describeTime(line.seconds)}  ${line.file}`);
 
 // a green's line in the list under the table, its run named and its start, then under it its slowest test files
 function formatGreenLines(name, green) {

@@ -6,7 +6,7 @@
 // Acts on the tree --root names, resolved against the working directory, else the directory it is run in
 // (scripts/_root-option.mjs).
 // Prints the structure report's lines (scripts/structure/, `report`), over the tracker snapshot read offline
-// (scripts/_tracker.mjs: docs/roadkeeper/issues.json, for the closed milestones; the tree's own, else, in a linked worktree,
+// (scripts/tracker/: docs/roadkeeper/issues.json, for the closed milestones; the tree's own, else, in a linked worktree,
 // its main checkout's) and today. Asks git only where the main checkout is, and only when the tree holds no snapshot;
 // writes nothing.
 //
@@ -19,8 +19,8 @@ import { todayLocal } from "./_clock.mjs";
 import { rootOption } from "./_root-option.mjs";
 import { shownName } from "./_text.mjs";
 import { VERSION_TOKEN } from "./_versions.mjs";
-import { readTracker } from "./_tracker.mjs";
 import { report } from "./structure/structure.mjs";
+import { readTracker } from "./tracker/tracker.mjs";
 
 // { stamping } from the arguments but --root's, or { refused }, the usage error's line naming the value and the step.
 // `stamping` is the version a stamp is about to write, when the stamp runs the check first; null when not given.

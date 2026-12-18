@@ -11,7 +11,7 @@
 // passes through.
 
 import { caseFromTestcase, readResultsCases } from "./junit-results.mjs";
-import { buildLintRead, isUnusedName, markSyntaxError, readEslintCause } from "./lint-message.mjs";
+import { buildLintRead, isSamePath, isUnusedName, markSyntaxError, matchOutputLines, readEslintCause } from "./lint-message.mjs";
 
 const toDottedPath = (file) => file.replace(/\.py$/, "").replaceAll("/", ".");
 
@@ -50,9 +50,6 @@ const SYNTAX_ERRORS = new Set(["SyntaxError", "E999", "E0001", "parse"]);
 // the numbers a message states, `(6 > 5)`, words after them allowed (flake8's `(95 > 79 characters)`)
 const FOUND_OVER_LIMIT = /\((\d+) > (\d+)(?: [^()]*)?\)/g;
 
-// A path as a linter prints it, compared with the written file's: `\` read as `/`, a leading `./` dropped.
-const isSamePath = (printed, file) => printed.replace(/\\/g, "/").replace(/^\.\//, "") === file;
-
 // [found, limit] the last `(found > limit)` in a message states, or null.
 function readStatedNumbers(message) {
   const said = [...message.matchAll(FOUND_OVER_LIMIT)].at(-1);
@@ -73,11 +70,7 @@ function readLintLine([, , line, rule, message]) {
 // when the run failed with no line about the file and no such sentence: its failure said something else (the linter
 // not installed, a crash).
 function readLintLineBreaches({ file, output, passed }) {
-  const found = [];
-  for (const text of output.replace(/\r\n?/g, "\n").split("\n")) {
-    const said = LINT_LINE.exec(text);
-    if (said && isSamePath(said[1], file)) found.push(readLintLine(said));
-  }
+  const found = matchOutputLines(output, LINT_LINE).filter((said) => isSamePath(said[1], file)).map(readLintLine);
   const breaches = found.filter((b) => !isUnusedName(b.rule));
   return buildLintRead({ breaches, cause: readEslintCause(output), found: found.length, passed });
 }

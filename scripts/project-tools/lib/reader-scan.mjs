@@ -63,7 +63,7 @@ export function readerScan({ root, tests, changed, byNames, readsComments }) {
 
 // The reader tests of the `changed` files among the `tests` where the project records its `edges` ({ from, to }), by
 // imports and paths (reader-rule.mjs, readersThroughEdges): { read, readers, said }, `read` and `said` as readerScan's,
-// `readers` each { file, through }. The test files, their helpers and the project's `runLists` (paths from the root)
+// `readers` each { file, through, reaches }, `reaches` the changed file it reaches. The test files, their helpers and the project's `runLists` (paths from the root)
 // are read.
 export function readersThrough({ root, tests, changed, edges, runLists = [] }) {
   const said = [];

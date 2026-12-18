@@ -27,7 +27,7 @@ What a slice's subagents are told: implementers, the merger, the code-review axe
 
 ## Green
 
-The plugin's green, `node ${CLAUDE_PLUGIN_ROOT}/scripts/green.mjs`: the structure check, then the project's commands file's steps, then the tested tree stamped; a stamped tree runs nothing; a tree differing from a stamped one only in files no step reads runs its doc tests alone.
+The plugin's green, `node ${CLAUDE_PLUGIN_ROOT}/scripts/green.mjs`: the structure check, then the project's commands file's steps, then the tested tree stamped; a stamped tree runs nothing; a tree differing from a stamped one only in files no step reads runs its doc tests alone; one differing only in those and step-read files runs every step but the tests, then its doc tests, and is stamped (the stepped mode).
 
 - **The session's:** run in the worktree holding the PR's head, after the merges (**After the merges**) and before the PR's merge. A red one on test files is rerun once, `green.mjs --rerun-failed`, which refuses a failed file reaching the change; a red the rerun repeats or refuses goes to a fix agent (the session itself in a slice it built under `/mattpocock-skills:implement`), then the green runs again.
 - **Builders, fix rounds and the session building a slice** run their cases by id (Builders, **Build**), never the green. Before each push they run `green.mjs --without-tests`: the structure check, then every green step but the tests, in seconds; a red there is fixed before the push.
@@ -56,16 +56,14 @@ An implementer subagent, a fix round, or the session building a slice under `/ma
   - Green there: report it as a guard, and keep it.
   - Red only because its file or the entry it calls is missing, or because the base refuses its input for another reason: not red; report it apart, with the reason the base gave.
   - Unknown: not red; report it apart with the crash its file's line names.
-- **Move:** a move, a refactor or a suite split is its own commit. A text move is proven by a diff whose lines only move; a code move by same-cases after the merges (Green, **After the merges**). A ticket that also changes behaviour, rewords what moved, or adds a rule commits that after the move. A split's cases keep their ids, each unique across its files.
+- **Move:** a code move is proven by same-cases after the merges (Green, **After the merges**). A split's cases keep their ids, each unique across its files.
 - **Moved case:** what a case moved to another suite asserted that the new suite cannot see stays asserted where it was.
-- **Commits:** a move carries the path fixes and debt rows that keep it green.
 - **Finish:** merge the base's tip into the branch with `--no-commit`. In a structured project, when the merge changes `docs/roadkeeper/structure.json`, rerun the structure command `CODING_STANDARDS.md` names, a conflict there included, and add its output. Then commit the merge.
 - **Report:** branch, commits, the runs' last lines, each file moved (its new path) or deleted (with `reader-tests`' list for it, run before the deletion's commit), each choice the brief or the grill's rulings left open (one line each), what it could not do.
 
 ### Merger
 
 - Open origin's tip of the integration branch detached. Never check the name out. Then run borrow-install.
-- Read the implementer's commits (Reviews, **Diff**) against Builders, **Commits**; a break is reported, not merged.
 - Merge one implementer's branch as Builders' **Finish** says. Keep both sides' intent through a conflict.
 - Push the merge to the integration branch by name. Run no suite and no green: the check after the merges proves the merged tree (Green, **After the merges**). Report the merge commit and the push.
 - Close the ticket it merged (the tracker doc's **Close**) with "Merged into <branch> at <sha>".

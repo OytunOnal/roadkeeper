@@ -3,16 +3,19 @@
 // Roadkeeper — the retro's table of a slice's runs: one row a run, the session and each agent, with its calls and its
 // time (as "42 s", "11 min 37 s" or "4 h 28 min"), split into waiting on you (a session's from its last reply, the owner's own message before or a question
 // box's answer, the latest, to each message the owner typed, and from each question box to its answer; an agent's from its hand-back to the session's
-// message resuming it) and the rest, its greens with their times and outcomes (only runs on a tree the slice ships: a
-// green exiting 2 with its "leave out" line, refused for its options, and a shape run (GLOSSARY.md), its --root under a
-// `.run/` folder, are listed apart; a green run through a script file is not counted), its test runs
-// (reader-tests --run, red-before, same-cases, or a test file run by name with the commands file's `runTests`
-// program and `tests` pattern) counted with their time and any with no end, its hook
+// message resuming it) and the rest, its greens with their times and outcomes (only runs of the tests on a tree the
+// slice ships: a green exiting 2 with its "leave out" line, refused for its options, a shape run (GLOSSARY.md), its
+// --root under a `.run/` folder, and a green run with --without-tests are listed apart; a green run
+// through a script file is not counted), its test runs (reader-tests --run, red-before, same-cases, or a test file run
+// by name with the commands file's `runTests` program and `tests` pattern) counted with their time and any with no
+// end, each green and test run read from a Bash or PowerShell call's command line as that shell reads it, its hook
 // refusals (GLOSSARY.md) and lint fixes by hook, and its failed calls by kind (exited non-zero, denied, tool errors,
 // repeated), read from the transcripts Claude Code keeps for the project, cut to the slice window (GLOSSARY.md): it
 // opens at the owner's last typed message before the slice's first `active` label, in the session whose `gh issue edit
 // … --add-label active` call added it, searched an hour back from the label and never past that session's call adding
-// `active` to another issue; with none found, at the label; under
+// `active` to another issue; with none found, at the label; and ends at the later of the spec's close (the merge of
+// the pull request closing it) and the slice giving `active` up, else, while the spec is open and the slice holds the
+// label, at now, the window's line naming each other issue labelled `active` inside it; under
 // the table, each run's transcript, then each green with the slowest test files it printed, then the green calls
 // listed apart.
 //   node slice-runs.mjs <N> [--root <path>]                          the slice's window, from the tracker; <N> its
@@ -20,7 +23,7 @@
 //   node slice-runs.mjs <N> --from <time> [--to <time>] [--root <path>]   a window given by hand, for work never labelled
 //
 // Acts on the tree --root names, else the directory it is run in (scripts/_root-option.mjs).
-// Reads: the tracker, through scripts/_tracker.mjs and its `gh` rule; the tree's commands file, a plain file with no
+// Reads: the tracker, through scripts/tracker/ and its `gh` rule; the tree's commands file, a plain file with no
 // link on the way, up to 1 MB, a file that is no JSON stopping the command; and, outside the tree, only Claude Code's
 // transcript folder for the project (under CLAUDE_CONFIG_DIR, else ~/.claude), read-only, as plain files with no link
 // on the way from the config folder, and the output file a background green's task notification there names, read-only,
@@ -60,11 +63,15 @@ const COMMANDS_CAP = 1024 * 1024; // bytes of the commands file read: a project'
 const USAGE = `usage: node slice-runs.mjs <N> [--from <time> [--to <time>]] [--root <path>]
   <N>            the slice's number: its spec's once specced, else its issue's; the window runs from the owner's
                  last typed message before its first active label, in the session that added it (else from the
-                 label), to when the slice gives the label up or the next issue gets one, or now
+                 label), to the later of the spec's close (its pull request's merge) and the slice giving the
+                 label up, or now while the spec is open and holds it; another issue labelled active inside
+                 the window is named on its line, not its end
   --from, --to   the window given by hand, for work never labelled active; --to defaults to now
   --root         the project's tree, else the working directory
-Greens count only runs on a tree the slice ships: a green refused for its options (exit 2 with its "leave out"
-line) and a shape run (--root under a .run/ folder) are listed apart; a green run through a script file is not counted.
+Greens count only runs of the tests on a tree the slice ships: a green refused for its options (exit 2 with its
+"leave out" line), a shape run (--root under a .run/ folder) and a green run with --without-tests are
+listed apart; a green run through a script file is not counted. Greens and test runs are read from each Bash or
+PowerShell call's command line as that shell reads it: a green or test file only named inside quotes runs none.
 Prints the table and writes it into .run/retro-<N>/slice-runs.md.
 `;
 

@@ -46,7 +46,7 @@ A slice that fits a single ticket, with no new screen, skips steps 1–6: commit
     - **The human:** what the look could not show and only they can do (`road`, Waiting on you, rules 1 and 2). None: no human step.
     - **No live instance:** draw the case from a copied snapshot of its data, on a scratch page under `.run/`.
     - **Later use:** when real use comes only with a later event (another slice, a milestone's close, another project's session), the real-use issue stays `mock-green` and names that event in its body's last paragraph, `**Waits on:** <the event>`, one short line kept current; once only the human's step is left, the line goes and `waiting-on-you` joins `mock-green`; the retro waits for it.
-    - **Done:** it works, by your runs or the human's word: `real-green` on the real-use issue and on the spec, or the slice issue; the real-use issue closes with one line of what was tried. The human runs `/roadkeeper:retro-spec`.
+    - **Done:** it works, by your runs or the human's word: `real-green` on the real-use issue, and `real-green` and `retro` (created first where the tracker lacks it) on the spec, or the slice issue; the real-use issue closes with one line of what was tried. The human runs `/roadkeeper:retro-spec`.
 
 ## When the milestone's last slice lands
 

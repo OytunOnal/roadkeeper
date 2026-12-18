@@ -14,7 +14,8 @@ export const CARDS_FORMAT = `The cards file: one JSON array of 1 to ${MAX_CARDS}
   "file"    the test file, its path from the root with "/", at most ${PATH_CAP} characters
   "cases"   1 to ${MAX_CASES} of its cases, each by its id as the project tools read it from the run's report, at most
             ${ID_CAP} characters: JS/TS, the describe names and its own name joined by " > "; Python, as pytest names it
-            past the file; a case on one card only
+            past the file; C#, its class past the namespace, a nested one after "+", then its test's name
+            ("ScoreTests.Adds", "ScoreTests+Nested.Inner"); a case on one card only
   "kind"    one of ${quoted(CARD_KINDS)}
   "reason"  why, in words, naming the seam and, for a repeat, the case it repeats; the sweep keeps its first
             ${REASON_CAP.toLocaleString("en")} characters

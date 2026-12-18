@@ -3,12 +3,14 @@
 // `{out}` (Vitest's junit reporter, Node's runner's), through junit-results.mjs. A case's file is its testcase's
 // `file` (Node's runner), made relative to the tree; else its classname or its outermost testsuite's name, when that is
 // a file the run was given (Vitest); else none. Its id is the names of the testsuites around it, but the one naming its
-// file, and its own, joined by " > ". A file Node's runner could not load, its case saying only "test failed", takes its
-// cause from the run's output (load-cause.mjs). The install is node_modules. The check at write reads ESLint's JSON report
+// file, and its own, joined by " > ". The passing case Node's runner writes under the path of a file holding no test
+// carries `isNoTestMark`, so the green does not read it as a case. A file Node's runner could not load, its case saying
+// only "test failed", takes its cause from the run's output (load-cause.mjs). The install is node_modules. The check at write reads ESLint's JSON report
 // (`--format json`) from its lint run's output, ESLint's own sentences beside it, and the run's exit: a failed run whose
 // report holds no error is a cause.
 
 import { eslintNumbers } from "../../../_eslint-numbers.mjs";
+import { toSlashes } from "../../../_text.mjs";
 import { caseFromTestcase, readResultsCases } from "./junit-results.mjs";
 import { CAUSES, buildLintRead, isUnusedName, markSyntaxError, readEslintCause } from "./lint-message.mjs";
 import { withLoadCause } from "./load-cause.mjs";
@@ -21,11 +23,20 @@ function readCase(raw, files) {
   return caseFromTestcase(raw, file, id);
 }
 
+// Whether a testcase is the passing one Node's runner writes for a test file holding no test, or one stopped before its
+// first: no suite, named by its own file's path. A failed one is a file it could not load.
+const isNoTestMark = (raw) =>
+  raw.outcome === "PASS" && !raw.suites.length && raw.file !== "" && toSlashes(raw.name) === raw.file;
+
 // The cases of a run given `files` in the tree at `root`, read from its JUnit file at `results`: none when it wrote none.
-// A file Node's runner could not load takes its cause from the run's `output` (load-cause.mjs).
+// The one Node's runner writes for a file holding no test, or stopped before its first, carries `isNoTestMark`
+// (isNoTestMark). A file Node's runner could not load takes its cause from the run's `output` (load-cause.mjs).
 function readRunCases({ root, files, output, results }) {
   const given = new Set(files);
-  return readResultsCases({ root, results }).map((raw) => withLoadCause(readCase(raw, given), { output, files }));
+  return readResultsCases({ root, results }).map((raw) => {
+    const testCase = withLoadCause(readCase(raw, given), { output, files });
+    return isNoTestMark(raw) ? { ...testCase, isNoTestMark: true } : testCase;
+  });
 }
 
 // ESLint's JSON report in a lint run's output: the output whole, else its one line holding it (a warning on stderr

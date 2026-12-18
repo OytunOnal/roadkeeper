@@ -1,4 +1,4 @@
-// @level kernel
+// @level infrastructure
 // Roadkeeper — the exit watch's record, as its writer (exit-watch.mjs) and its reader (early-stops.mjs) share it: the
 // variable naming its file, and the characters of a frame it holds. Importing it wraps nothing.
 

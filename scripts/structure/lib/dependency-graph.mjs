@@ -5,7 +5,8 @@
 // graph with fewer edges than the code would read clean. The command's closing lines are graph-lines.mjs's.
 //
 // The Parsers port, what reads a project's code: ../parsers/parsers.mjs, the project's own parsers; a fake in tests.
-// - read(root, files, declared): a promise of { stop }, or of what it read of `files`, root-relative:
+// - read(root, { files, declared, projects }): a promise of { stop }, or of what it read of `files`, root-relative, with
+//   `projects` the C# project files (`.csproj`, `Directory.Build.props`) beside them:
 //   - tool: the names and versions of the readers that read them, structure.json's `tool`;
 //   - read: each file read as a root, { file, imports }, each import { name, to, typeOnly } but a core module's; `to` the
 //     root-relative file it resolves to, or null with `local`, whether its name is the repository's own;
@@ -13,9 +14,13 @@
 //   - declarations: each of `declared`'s top-level declarations, by file, { name, kind, exported };
 //   - foundNowhere (optional): the Python imports found in no search place and not in the standard library, each
 //     { file, name }, the importing file and the import's name;
-//   - outsideUses (optional): what each Python file uses from outside the repository, { file, line, name, kind,
-//     stdlib, typeOnly }: an import found in no search place, kind "import", a clock call, kind "clock", or a call to
-//     the built-in open, kind "io".
+//   - outsideUses (optional): what each Python or C# file uses from outside the repository, { file, line, name, kind },
+//     a Python one's with { stdlib, typeOnly }: a Python import found in no search place, kind "import", a call to
+//     Python's built-in open or a use of C#'s Console or Environment, kind "io", a clock call or read, kind "clock"; a
+//     C# `using` of a namespace, kind "namespace", a `using static` of Console or Environment, kind "process", another
+//     `using static` or alias, kind "type", a fully qualified name, kind "qualified"; a C# project file's, with
+//     `compiles`, the files it compiles: its `<Using>` items as `using`s, and its ImplicitUsings enabled, kind
+//     "implicit".
 
 import { findBreaches, nextBaseline } from "./inner-levels-pure.mjs";
 import { globMatch, underPath } from "./path-match.mjs";
@@ -56,12 +61,12 @@ function importEdges(read, ignore) {
   };
 }
 
-// The graph of the sources `{ root, folders, files, levels, tests, ignore }` read by `parsers`: { data, foundNowhere },
-// structure.json's tool, modules, levels, edges, declarations, the inner-level Python files' breaches of purity
+// The graph of the sources `{ root, folders, files, projects, levels, tests, ignore }` read by `parsers`: { data, foundNowhere },
+// structure.json's tool, modules, levels, edges, declarations, the inner-level Python and C# files' breaches of purity
 // (`impure`) and their baseline (`impureBaseline`, from `previousBaseline`, the one structure.json held, or null for
 // none), unstamped, and the names of the code's Python imports found nowhere, a test's aside, each once, sorted; or
 // { stop }. A file no module holds, a test aside, is its own interface: its level and declarations are read as an entry's.
-export async function dependencyGraph({ root, folders, files, levels, tests, ignore }, parsers, previousBaseline = null) {
+export async function dependencyGraph({ root, folders, files, projects, levels, tests, ignore }, parsers, previousBaseline = null) {
   const inModule = (f) => folders.some((m) => underPath(f, m)), isTest = testOf(tests);
   const loose = files.filter((f) => !inModule(f) && !isTest(f));
   const taggedFiles = files.filter((f) => levels[f] && (inModule(f) || !isTest(f)));
@@ -69,7 +74,7 @@ export async function dependencyGraph({ root, folders, files, levels, tests, ign
   const modules = modulesOf(folders, { files, levels: tagged, isTest });
   const declared = [...modules.flatMap((m) => m.entries.map((e) => e.file)), ...loose];
   let got;
-  try { got = await parsers.read(root, files, declared); } catch (e) { return failure(e); }
+  try { got = await parsers.read(root, { files, declared, projects }); } catch (e) { return failure(e); }
   if (got.stop) return got;
   const readFiles = new Set(got.read.map((r) => r.file));
   const missed = files.filter((f) => !readFiles.has(f));

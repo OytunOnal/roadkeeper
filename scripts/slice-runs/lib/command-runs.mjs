@@ -9,9 +9,11 @@ import { toSeconds } from "./run-counts.mjs";
 
 const NEVER_RUN = new Set(["refused", "denied"]); // the failure kinds of a call stopped before it ran
 
-// the calls an entry makes ({ id, command }) whose command `isPicked` says yes to; a call with no id is none
-const findPickedCalls = (facts, isPicked) => facts.calls
-  .filter((call) => typeof call.id === "string" && call.command !== null && isPicked(call.command));
+// the shell calls an entry makes ({ id, command, shell }) that `readPicked` picks, each { id, picked }, `picked` what
+// it read; a call with no id is none
+const findPickedCalls = (facts, readPicked) => facts.calls
+  .filter((call) => typeof call.id === "string" && call.command !== null)
+  .map((call) => ({ id: call.id, picked: readPicked(call) })).filter(({ picked }) => picked !== null);
 
 // each end an entry holds: { id, outcome, printed, outputFile, isBackground, isNeverRun }, a result's, printing its
 // text, or a notification's
@@ -21,16 +23,17 @@ function findEnds(facts) {
   return facts.notified ? [...results, { ...facts.notified, printed: null, isBackground: false }] : results;
 }
 
-// The calls of a run whose `entries` (read-entry-facts.mjs's facts, in the file's order) fall in the window and whose
-// command `isPicked` says yes to, in the order they were called: each { command, started, seconds, outcome, printed,
-// outputFile }, seconds and outcome null when no end is seen, printed its result's text, null for a notification's end
-// or none, outputFile the file its notification names, else null.
-export function findCommandRuns(entries, isPicked) {
+// The shell calls of a run whose `entries` (read-entry-facts.mjs's facts, in the file's order) fall in the window and
+// that `readPicked` picks, given each call's { command, shell } and answering what it read of the call, or null for a
+// call it does not pick, in the order they were called: each { picked, started, seconds, outcome, printed, outputFile },
+// picked its answer, seconds and outcome null when no end is seen, printed its result's text, null for a notification's
+// end or none, outputFile the file its notification names, else null.
+export function findCommandRuns(entries, readPicked) {
   const runs = new Map(); // each call's id to its run
   for (const facts of entries) {
     const time = facts.time;
-    for (const { id, command } of findPickedCalls(facts, isPicked)) {
-      runs.set(id, { command, started: time, seconds: null, outcome: null, printed: null, outputFile: null });
+    for (const { id, picked } of findPickedCalls(facts, readPicked)) {
+      runs.set(id, { picked, started: time, seconds: null, outcome: null, printed: null, outputFile: null });
     }
     for (const end of findEnds(facts)) {
       const run = runs.get(end.id);

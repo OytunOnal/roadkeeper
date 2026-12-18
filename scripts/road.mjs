@@ -5,7 +5,7 @@
 //
 // Acts on the tree --root names, resolved against the working directory, else the directory it is run in; a --root
 // with no value, given twice or naming no directory is refused, nothing written (scripts/_root-option.mjs).
-// Reads, from that tree: the tracker (scripts/_tracker.mjs, which writes the snapshot
+// Reads, from that tree: the tracker (scripts/tracker/, which writes the snapshot
 // docs/roadkeeper/issues.json); The Road's module (scripts/road/) reads the rest. With --offline, or when `gh` fails, the
 // last snapshot is drawn and its date said, in a linked worktree with none its main checkout's, which the line says;
 // with no snapshot either, the page says so and still draws the Architecture tab. A failed read is said first, on
@@ -17,9 +17,9 @@ import { join, dirname, relative, resolve, sep } from "node:path";
 import { todayLocal } from "./_clock.mjs";
 import { insideRoot, replaceFile } from "./_files.mjs";
 import { rootOption } from "./_root-option.mjs";
-import { SNAPSHOT, newerReadOnDisk, readTracker } from "./_tracker.mjs";
 import { describeCommandFailure, snapshotSource } from "./_tracker-words.mjs";
 import { roadPage } from "./road/road.mjs";
+import { SNAPSHOT, newerReadOnDisk, readTracker } from "./tracker/tracker.mjs";
 
 const fail = (line) => { process.stderr.write(line + "\n"); process.exit(1); };
 

@@ -1,6 +1,7 @@
 // @level infrastructure
-// Roadkeeper — the near stamp: the green tree a tree differs from only in files the green does not read
-// (read-by-nothing.mjs, its own inputs never among them), the one comparison the green and the landing check share.
+// Roadkeeper — the near stamp: the green tree a tree differs from only in files the patterns it is handed name
+// (listed-path.mjs, the green's own inputs never among them): `readByNothing`'s, or those with `readByStepsOnly`'s
+// for the stepped mode; the one comparison the green and the landing check share.
 // Asks git (scripts/_git.mjs), each call bounded as a git listing is (commit-tree.mjs, listingLimit), reading the
 // clone's kept trees beside the repository's objects (kept-trees.mjs), and reads the clone's green stamp
 // (green-stamp.mjs); writes nothing. The stamped trees are compared in two calls: `cat-file --batch-check` says which
@@ -13,7 +14,7 @@ import { gitWithin, mainCheckout } from "../../_git.mjs";
 import { listingLimit } from "./commit-tree.mjs";
 import { stampedTrees } from "./green-stamp.mjs";
 import { makeKeptTreesVariables } from "./kept-trees.mjs";
-import { readByNothing } from "./read-by-nothing.mjs";
+import { isListedPath } from "./listed-path.mjs";
 
 const CHANGED_MAX = 10000; // files changed between two trees read: a docs-only change is a handful
 const DIFF_WORDS = ["diff-tree", "-r", "-z", "--name-only", "--no-renames"]; // the changed files' names, NUL-ended
@@ -100,7 +101,7 @@ export function nearStamp({ root, main, matches }, tree, patterns) {
   for (const [k, stampedTree] of trees.entries()) {
     const files = findChangedFilesOf(k);
     if (files === null) uncompared += 1;
-    else if (files.every((path) => readByNothing(path, patterns, matches))) return { near: stampedTree, uncompared, stampedCount: trees.length };
+    else if (files.every((path) => isListedPath(path, patterns, matches))) return { near: stampedTree, uncompared, stampedCount: trees.length };
   }
   return { near: null, uncompared, stampedCount: trees.length };
 }

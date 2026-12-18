@@ -59,6 +59,10 @@ const withRefs = (text, refs) => text.split(/(#\d{1,9}\b)/).map((part, at) => {
 // your word" in the waiting colours.
 const drawYourWordChip = (i) => (i.waitsOnYou ? `<span class="tag wait">waits on your word</span>` : "");
 
+// The chip beside an issue's board chip while it wears the retro label: "retro due" in the waiting colours, the key
+// saying how to hold the retro.
+const drawRetroChip = (i) => (i.isRetroDue ? `<span class="tag wait">retro due</span>` : "");
+
 // What an issue in flight waits on, named by its `**Waits on:**` line, waiting-on-you or not, on a line of its own
 // under its heading: a chip, "waits on" in its capitals and the line as written, whole, in a span of its own, its known
 // issues linked; it wraps inside its frame. None while it waits on nothing named.
@@ -84,7 +88,7 @@ function issueSlice(i, look, sizeStep) {
   const text = (summary ? `<p class="sum${detail ? " clamp" : ""}">${inline(summary)}</p>` : "")
     + (detail ? `${detail}<div class="less-bar"><button type="button" class="more" aria-expanded="false" aria-label="more about #${i.number}">more</button></div>` : "");
   const version = look.tagsVersion && i.version ? tag("ver", i.version) : "";
-  const beside = `${refChips(i)}${look.tag}${drawYourWordChip(i)}${version}${mergedOf(i)}`;
+  const beside = `${refChips(i)}${look.tag}${drawRetroChip(i)}${drawYourWordChip(i)}${version}${mergedOf(i)}`;
   return `<li class="slice${look.cls ? " " + look.cls : ""}"><div class="when">${look.whenHtml}</div>${marker("dot", look.markerLook || look.cls, Boolean(i.version))}<div class="body">${issueHeading(i, beside)}${drawWaitsOnLine(i)}${text}</div></li>`;
 }
 

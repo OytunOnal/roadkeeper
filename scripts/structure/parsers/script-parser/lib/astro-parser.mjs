@@ -11,8 +11,9 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { toSlashes } from "../../../../_text.mjs";
 import { SOURCE_MAX_NESTING, nestingStop } from "../../lib/source-bounds.mjs";
-import { declarationsIn, posix } from "./typescript-parser.mjs";
+import { declarationsIn } from "./typescript-parser.mjs";
 
 // an import named by its path from the importing file, looked up beside it on disk
 const RELATIVE = /^\.{1,2}\//;
@@ -106,7 +107,7 @@ function isImportOfString(ts, node) {
 function resolvedImport(ts, { name, typeOnly }, { path, root, options, local }) {
   const found = ts.resolveModuleName(name, path, options, ts.sys).resolvedModule;
   const to = found ? found.resolvedFileName : fileOnDisk(path, name, options);
-  return to ? { name, to: posix(relative(root, to)), typeOnly } : { name, to: null, typeOnly, local: local(name) };
+  return to ? { name, to: toSlashes(relative(root, to)), typeOnly } : { name, to: null, typeOnly, local: local(name) };
 }
 
 // the file an import names on disk: a relative name beside the importing file at `path`, another through the

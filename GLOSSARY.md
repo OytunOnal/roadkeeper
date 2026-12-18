@@ -93,7 +93,7 @@ An issue on a milestone, named by what becomes possible once it lands; it goes f
 _Avoid_: sprint, ticket (Pocock's word for the parts a spec is cut into)
 
 **Slice window**:
-The time from the owner's last message before a slice's first `active` label, in the session that added it, to when the slice gives the label up or the next issue gets it, whichever comes first, or to now; every transcript of the project in that time belongs to the slice.
+The time from the owner's last message before a slice's first `active` label, in the session that added it, to the later of the spec's close (the merge of the pull request closing it) and the slice giving the label up, or, while the spec is open and the slice holds the label, to now; another issue taking `active` inside it does not end it, and the window's line names that issue; every transcript of the project in that time belongs to the slice.
 _Avoid_: range, span
 
 **Hook refusal**:
@@ -273,7 +273,7 @@ The rules every brief opens with on how a shell call is written: one command per
 _Avoid_: shell rules, one-command rule
 
 **Green**:
-The project's whole check passing on one tree: every suite, the check command and the plugin check, in one run or after one rerun; a tree differing from a stamped one only in files no step reads runs its doc tests alone. Nothing is merged that is not green.
+The project's whole check passing on one tree: every suite, the check command and the plugin check, in one run or after one rerun; a tree differing from a stamped one only in files no step reads runs its doc tests alone; one differing only in those and step-read files, a step-read file among them, runs every step but the suites, then its doc tests, and is stamped (the stepped mode). Nothing is merged that is not green.
 _Avoid_: CI, test run
 
 **Check after the merges**:
@@ -301,12 +301,16 @@ The tree a green runs on: the last commit's with nothing uncommitted, else the o
 _Avoid_: working tree (git's word for the files on disk)
 
 **Suite record**:
-The record a suite's run keeps for its tree when every case passed or skipped: each case's name and outcome. A refactor's proof reads it for the old code in place of running the suite, on that tree or on one where nothing the suite reaches has changed.
+The record a suite's run keeps for its tree when every case passed or skipped: each case's name and outcome, and how long the suite took. A refactor's proof reads it for the old code in place of running the suite, on that tree or on one where nothing the suite reaches has changed; the next run of the suites starts the slowest first by them.
 _Avoid_: outcome cache, case record
 
 **Doc test**:
 A test file that reads one of the project's documents, a file the green otherwise skips; it runs when only such files changed.
 _Avoid_: docs check, document test
+
+**Step-read file**:
+A file only the green's own steps read, never a test; a change to such files alone runs the steps without the suites. The commands file lists them under `readByStepsOnly`.
+_Avoid_: step file, manifest file
 
 **Reader test**:
 A test file that reads a changed file: its run loads it as code or opens it, in its own process or a child it starts. Found by reaching the file, directly or through the files, test helpers and run lists that import or name it: the tests a change touches, run before its commit; the full green still decides.

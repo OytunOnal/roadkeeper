@@ -1,8 +1,9 @@
 // @level infrastructure
 // Roadkeeper — what programs' options mean on a shell command line: a simple command's program found past the
-// programs that run the words after them, and git's options before its command.
+// programs that run the words after them, the script node runs past its options, gh's options, and git's options
+// before its command.
 
-import { programName } from "./_shell.mjs";
+import { programName, splitWords } from "./_shell.mjs";
 
 const KEYWORDS = new Set(["if", "then", "elif", "else", "while", "until", "do", "{", "!", "time"]); // words a command follows
 // programs that run the words after them as a command, each with its options whose value is the next word
@@ -48,6 +49,41 @@ export function prefixAssignments(words) {
 export function readProgram(words) {
   const [program, ...args] = programWords(words);
   return { name: programName(program), args };
+}
+
+const GH = /^gh(?:\.exe)?$/i; // gh's name as a shell runs it, `.exe` and any case as Windows takes it
+// gh's options whose value is the next word, so it is no command, issue or path: gh's own, api's and issue edit's
+const GH_VALUED = new Set(["-R", "--repo", "--hostname", "-f", "-F", "--field", "--raw-field", "-X", "--method", "-H",
+  "--header", "--input", "-q", "--jq", "-t", "--template", "-p", "--preview", "--cache", "--add-label", "--remove-label",
+  "-b", "--body", "--body-file", "--title", "-m", "--milestone", "--add-assignee", "--remove-assignee", "--add-project",
+  "--remove-project"]);
+
+// A simple command read as a gh call: the words after gh as { options, positional } (splitWords'), or null when its
+// program is not gh.
+export function readGhCommand(words) {
+  const { name, args } = readProgram(words);
+  return GH.test(name) ? splitWords(args, GH_VALUED) : null;
+}
+
+// node options whose value is the next word
+export const NODE_VALUED = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "--input-type", "--env-file", "-C", "--conditions", "--title"]);
+export const NODE_PROGRAM = /^(?:--eval|--print)(?:=|$)|^-[ep]/; // node options that carry the program (`-e`, `-p`, `-pe`, `--eval=…`)
+const NODE = /^node(?:\.exe)?$/i; // node's name as a shell runs it, `.exe` and any case as Windows takes it
+
+// A simple command read as node running a script: { script, args }, `script` the word naming the script past node's
+// options, `args` the words after it; null when its program is not node, or node runs no script (its program inline or
+// on stdin).
+export function readNodeScript(words) {
+  const { name, args } = readProgram(words);
+  if (!NODE.test(name)) return null;
+  for (let k = 0; k < args.length; k++) {
+    const word = args[k];
+    if (word === "--") return k + 1 < args.length ? { script: args[k + 1], args: args.slice(k + 2) } : null;
+    if (!word.startsWith("-")) return { script: word, args: args.slice(k + 1) };
+    if (word === "-" || NODE_PROGRAM.test(word)) return null;
+    if (NODE_VALUED.has(word)) k++;
+  }
+  return null;
 }
 
 export const GIT = /^git(?:\.exe)?$/i; // git's name as a shell runs it, `.exe` and any case as Windows takes it

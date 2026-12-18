@@ -18,7 +18,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isPlainDir, lexists } from "../../_files.mjs";
 import { GIT_TIMEOUT, git, gitWithin, trackedFiles } from "../../_git.mjs";
 import { callStopped, limitFor } from "../../_time-limit.mjs";
-import { shownName } from "../../_text.mjs";
+import { shownName, toSlashesWithoutLeadingDots } from "../../_text.mjs";
 import { siblingsOf } from "./siblings.mjs";
 import { isLink, linkFolder } from "./worktree.mjs";
 
@@ -99,13 +99,10 @@ export function uncommittedFiles(root) {
   return [...new Set([...changed, ...listing(["ls-files", "-z", "-o", "--exclude-standard"], root)])];
 }
 
-// A file's name as given, with forward slashes and no leading "./".
-export const fileName = (name) => name.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
-
 // The path `name` gives from the root `root`, `/`-separated, when it leads inside the root and is not the root itself;
 // else null. Reads nothing on disk.
 export function pathFromRoot(root, name) {
-  const rest = relative(root, resolve(root, fileName(name)));
+  const rest = relative(root, resolve(root, toSlashesWithoutLeadingDots(name)));
   const outside = !rest || rest === ".." || rest.startsWith(".." + sep) || isAbsolute(rest);
   return outside ? null : rest.split(sep).join("/");
 }

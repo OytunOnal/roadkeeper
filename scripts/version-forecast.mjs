@@ -5,16 +5,16 @@
 //
 // Reads the tracker of the tree --root names, resolved against the working directory, else of the directory it is run
 // in; a --root with no value, given twice or naming no directory is refused, nothing read (scripts/_root-option.mjs).
-// The tracker (scripts/_tracker.mjs) is read live, or with --offline or when `gh` fails, the last snapshot, refused
+// The tracker (scripts/tracker/) is read live, or with --offline or when `gh` fails, the last snapshot, refused
 // when it keeps no close reasons; in a linked worktree with none, its main checkout's, which a line says. With --apply,
 // read live only, it renames on the tracker each open milestone whose title changes, says each rename, and exits
 // non-zero when the tracker refuses one.
 
 import { rootOption } from "./_root-option.mjs";
-import { readTracker, renameMilestones } from "./_tracker.mjs";
 import { describeCommandFailure, snapshotSource } from "./_tracker-words.mjs";
 import { forecast, keepsCloseReasons } from "./_version-forecast.mjs";
 import { forecastLines, renameLines } from "./_version-forecast-lines.mjs";
+import { readTracker, renameMilestones } from "./tracker/tracker.mjs";
 
 // what --help prints: how to run the command
 const USAGE = `Usage: node version-forecast.mjs [--offline] [--apply] [--root <path>] [milestone number ...]

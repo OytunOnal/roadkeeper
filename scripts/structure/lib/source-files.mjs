@@ -1,18 +1,18 @@
 // @level infrastructure
 // Roadkeeper — the graph's sources from disk: dependency-rules.md through the one guarded read (disk-reads.mjs); every
-// JavaScript, TypeScript, Astro and Python file the walk meets from the root and under each declared module's folder,
-// but what `## Ignore` names; and each one's tag, `// @level` (`# @level` in Python), in its first comment after a
-// shebang, a Python file's after an encoding line too, an Astro file's opening its frontmatter, blank lines passed over,
-// one level or several. A declared folder that is missing or a link, a line of
-// dependency-rules.md that does not read, a walk past a bound, and a structure.json that is a link stop it; it writes
-// nothing.
+// JavaScript, TypeScript, Astro, Python and C# file, and every C# project file and Directory.Build.props, the walk
+// meets from the root and under each declared module's folder, but what `## Ignore` names; and each source file's tag,
+// `// @level` (`# @level` in Python), in its first comment after a shebang, a Python file's after an encoding line too,
+// an Astro file's opening its frontmatter, blank lines passed over, one level or several. A declared folder that is
+// missing or a link, a line of dependency-rules.md that does not read, a walk past a bound, and a structure.json that
+// is a link stop it; it writes nothing.
 
 import { closeSync, openSync, readSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { insideRoot, isPlainDir } from "../../_files.mjs";
 import { readerLines } from "../../_text.mjs";
 import { globMatch } from "./path-match.mjs";
-import { SOURCE, isAstro, isPython } from "./source-paths.mjs";
+import { SOURCE, isAstro, isCsharpBuildFile, isPython } from "./source-paths.mjs";
 import { printable, readerMessage } from "./printable.mjs";
 import { structureModel } from "./structure-model.mjs";
 import { SHOWN } from "./dependency-graph.mjs";
@@ -40,14 +40,15 @@ function moduleFolders(root, { folders, groups }) {
   return { folders: [...out].sort() };
 }
 
-// every source file the walk meets from the root and under the folders, what `## Ignore` names left out: { files }, or
-// { stop } past the walk's bounds
+// every source file and C# build file (isCsharpBuildFile) the walk meets from the root and under the folders, what
+// `## Ignore` names left out: { files, projects }, or { stop } past the walk's bounds
 function walkedSources(root, folders, ignore) {
   // "" is the project root; a module's folder is walked from its own path, as the digest walks it
   const walked = walkFiles(root, ["", ...folders]);
   if (walked.over) return { stop: walked.over };
-  const files = walked.files.map((f) => f.rel).filter((rel) => SOURCE.test(rel) && !ignore.some((p) => globMatch(p, rel)));
-  return { files: [...new Set(files)].sort() };
+  const isRead = (rel) => (SOURCE.test(rel) || isCsharpBuildFile(rel)) && !ignore.some((p) => globMatch(p, rel));
+  const kept = [...new Set(walked.files.map((f) => f.rel).filter(isRead))].sort();
+  return { files: kept.filter((rel) => SOURCE.test(rel)), projects: kept.filter(isCsharpBuildFile) };
 }
 
 // the level or levels a file's first comment names, `// @level <level> …`, after a byte-order mark and a shebang, one
@@ -75,8 +76,9 @@ function taggable(rel, lines) {
   return opening >= 0 && lines[opening].trim() === "---" ? lines.slice(opening + 1) : [];
 }
 
-// The structure command's sources at `root`: { root, md, folders, files, levels, tests, ignore }, `levels` each tagged
-// file's; or { stop } naming why none was read. structure.json is not read for its text: the command writes it.
+// The structure command's sources at `root`: { root, md, folders, files, projects, levels, tests, ignore }, `projects`
+// the C# project files and Directory.Build.props files, `levels` each tagged file's; or { stop } naming why none was
+// read. structure.json is not read for its text: the command writes it.
 export function sourceFiles(root) {
   const read = readStructureFiles(root);
   if (read.why) return { stop: read.why };
@@ -92,5 +94,5 @@ export function sourceFiles(root) {
   if (walked.stop) return walked;
   const levels = Object.create(null);
   for (const f of walked.files) { const l = levelOf(root, f); if (l) levels[f] = l; }
-  return { root, md, folders: declared.folders, files: walked.files, levels, tests, ignore };
+  return { root, md, folders: declared.folders, files: walked.files, projects: walked.projects, levels, tests, ignore };
 }

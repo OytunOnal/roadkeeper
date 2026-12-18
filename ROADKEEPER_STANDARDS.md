@@ -34,7 +34,6 @@ Every rule here is a default. A rule that opens with a condition ("with a databa
 - A page's client code that counts or decides is a pure function, tested on its own.
 - Replaced code is deleted, never commented out; its callers move in the same change. No compatibility shims, no `// removed` comments.
 - A case for new behaviour, a bug fix's included, fails before its code; a guard case, which the code already holds, is exempt.
-- A refactor and a change of behaviour are separate commits, held by whoever builds and merges them, never by a review of merged work.
 - A file a change touches leaves that change with no suppression or ceiling row: each suppressed breach fixed, and a file past the size limits brought under them.
 - Counted duplication is a finding, named with its count and its places, never a judgement call.
 

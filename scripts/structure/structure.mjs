@@ -23,7 +23,7 @@ import { architectureTab } from "./architecture-tab/architecture-tab.mjs";
 import { readBaseline } from "./lib/inner-levels-pure.mjs";
 import { STRUCTURE_UNREAD, diskLines, reportLines } from "./lib/report-lines.mjs";
 import { grouped } from "./lib/cut-lines.mjs";
-import { SOURCE } from "./lib/source-paths.mjs";
+import { SOURCE, isCsharpBuildFile } from "./lib/source-paths.mjs";
 
 // The structure report of the project at `root`: { declared, model, check, unread, lines, atop, diskUnread, failed }
 // (lib/structure-report.mjs). `snapshot`, the tracker snapshot or null, makes an exception due by its closed
@@ -68,13 +68,14 @@ export function recordedEdges(root) {
 }
 
 // What the map at `root` covers, as its files stand: a test of a path from the root, with `/`, true for a source file
-// (SOURCE) or a file under a module structure.json records; none recorded when it cannot be read. Null where the
-// project holds no plain dependency-rules.md, the rules a map is drawn by.
+// (SOURCE), a C# project file or `Directory.Build.props`, or a file under a module structure.json records; none
+// recorded when it cannot be read. Null where the project holds no plain dependency-rules.md, the rules a map is drawn
+// by.
 export function mapCoverage(root) {
   const files = readStructureFiles(root);
   if (files.why || files.md === null) return null;
   const modules = files.js === null ? [] : structureModel(files.md, files.js).modules.map((m) => `${m.path}/`);
-  return (path) => SOURCE.test(path) || modules.some((m) => path.startsWith(m));
+  return (path) => SOURCE.test(path) || isCsharpBuildFile(path) || modules.some((m) => path.startsWith(m));
 }
 
 // The structure files' paths from a project's root: the dependency rules and the map.

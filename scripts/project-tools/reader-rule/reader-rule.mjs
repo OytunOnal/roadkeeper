@@ -149,13 +149,15 @@ function throughNaming(helper, file, { texts, definitionsOf }) {
   return definitions ? namesReached(definitions, (d) => !d.isImport && names(d.text)) : WHOLE;
 }
 
-// A reach of a file at a step, kept in `steps` (file → steps) and `tied` (file → the names it is reached through),
-// the file queued on `todo` again whenever what reaches it grows: `got` its Reach (lib/top-level-definitions.mjs).
-const reacher = ({ steps, tied, todo }) => (file, got, step) => {
+// A reach of a file from the file `from`, one step past it, kept in `steps` (file → steps), `origins` (file → the
+// changed file its first reach came from) and `tied` (file → the names it is reached through), the file queued on
+// `todo` again whenever what reaches it grows: `got` its Reach (lib/top-level-definitions.mjs).
+const reacher = ({ steps, origins, tied, todo }) => (file, got, from) => {
   if (got === null) return;
   const had = tied.get(file);
   if (!steps.has(file)) {
-    steps.set(file, step);
+    steps.set(file, steps.get(from) + 1);
+    origins.set(file, origins.get(from));
     if (got !== WHOLE) tied.set(file, got);
   } else if (had === undefined) return;
   else if (got === WHOLE) tied.delete(file);
@@ -164,8 +166,9 @@ const reacher = ({ steps, tied, todo }) => (file, got, step) => {
   todo.push(file);
 };
 
-// The files reaching the `changed` ones: { steps, tied }, `steps` each file's steps from the nearest (a changed file
-// 0), `tied` the files reached only through some of their top-level names, by those names. A step is an import
+// The files reaching the `changed` ones: { steps, origins, tied }, `steps` each file's steps from the nearest (a
+// changed file 0), `origins` the changed file each was first reached from (a changed file itself), `tied` the files
+// reached only through some of their top-level names, by those names. A step is an import
 // (`edges`), or a helper of `helpers` whose text in `texts` names the file by its path, or by its bare name from its
 // own folder, or a run list of `runLists` whose text names the file by its path, reached whole. A helper naming a file
 // reaches it through the definitions naming it (throughNaming); its importer, a suite aside, through the definitions
@@ -173,19 +176,19 @@ const reacher = ({ steps, tied, todo }) => (file, got, step) => {
 function reachSteps({ changed, edges, helpers, runLists, texts, suites }) {
   const importers = adjacency(edges, ["to", "from"]);
   const isSuite = new Set(suites);
-  const reached = { steps: new Map(changed.map((f) => [f, 0])), tied: new Map(), todo: [...changed] };
+  const reached = { steps: new Map(changed.map((f) => [f, 0])), origins: new Map(changed.map((f) => [f, f])),
+    tied: new Map(), todo: [...changed] };
   const reach = reacher(reached);
   const reading = { tied: reached.tied, texts, definitionsOf: definitionsReader(texts) };
   const lists = runLists.filter((x) => texts.has(x));
   for (let k = 0; k < reached.todo.length; k += 1) {
     const file = reached.todo[k];
-    const step = reached.steps.get(file) + 1;
-    for (const f of importers.get(file) ?? []) if (!isSuite.has(f) || !reached.tied.has(file)) reach(f, throughImport(f, file, reading), step);
-    for (const h of helpers.filter((x) => texts.has(x))) reach(h, throughNaming(h, file, reading), step);
+    for (const f of importers.get(file) ?? []) if (!isSuite.has(f) || !reached.tied.has(file)) reach(f, throughImport(f, file, reading), file);
+    for (const h of helpers.filter((x) => texts.has(x))) reach(h, throughNaming(h, file, reading), file);
     const pathPattern = lists.length ? namingPattern(file, []) : null;
-    for (const r of lists) reach(r, pathPattern.test(texts.get(r)) ? WHOLE : null, step);
+    for (const r of lists) reach(r, pathPattern.test(texts.get(r)) ? WHOLE : null, file);
   }
-  return { steps: reached.steps, tied: reached.tied };
+  return { steps: reached.steps, origins: reached.origins, tied: reached.tied };
 }
 
 // Whether the suite `suite`, its text `text`, uses what reaches through the file `file` it imports: always when `file`
@@ -215,11 +218,12 @@ function namedBySuite([suite, text], { named, anyNamed, tied }) {
 
 // The reader tests of the `changed` files where a project records its `edges` ({ from, to }), among `suites`, with
 // `texts` each suite's, helper's and run list's text by path, `helpers` testHelpers' list, `runLists` the project's run
-// lists: each { file, through }, in the suites' order, `through` the reached file the suite imports or names that is
-// nearest a changed file, null when that is a changed file, or the suite is one.
+// lists: each { file, through, reaches }, in the suites' order, `through` the reached file the suite imports or names
+// that is nearest a changed file, null when that is a changed file, or the suite is one; `reaches` the changed file
+// that one was first reached from.
 export function readersThroughEdges({ changed, suites, edges, helpers, runLists = [], texts: written }) {
   const texts = new Map([...written].map(([file, text]) => [file, namingText(file, text)]));
-  const { steps, tied } = reachSteps({ changed, edges, helpers, runLists, texts, suites });
+  const { steps, origins, tied } = reachSteps({ changed, edges, helpers, runLists, texts, suites });
   const imports = adjacency(edges, ["from", "to"]);
   const isSuite = new Set(suites);
   const named = [...steps.keys()].filter((f) => !isSuite.has(f));
@@ -227,11 +231,11 @@ export function readersThroughEdges({ changed, suites, edges, helpers, runLists 
   const readers = [];
   for (const suite of suites) {
     const text = texts.get(suite);
-    if (steps.get(suite) === 0) { readers.push({ file: suite, through: null }); continue; }
+    if (steps.get(suite) === 0) { readers.push({ file: suite, through: null, reaches: suite }); continue; }
     const reaching = (f) => steps.has(f) && !isSuite.has(f) && suiteUses([suite, text], f, tied);
     const imported = (imports.get(suite) ?? []).filter(reaching);
     const via = nearestOrNull([...imported, ...namedBySuite([suite, text], { named, anyNamed, tied })], steps);
-    if (via !== null) readers.push({ file: suite, through: steps.get(via) === 0 ? null : via });
+    if (via !== null) readers.push({ file: suite, through: steps.get(via) === 0 ? null : via, reaches: origins.get(via) });
   }
   return readers;
 }

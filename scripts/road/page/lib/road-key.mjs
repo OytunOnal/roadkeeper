@@ -21,9 +21,10 @@ const KEY = [
   { look: "stamp plan", swatch: "v plan", words: "milestone, planned", means: "a version on the tracker, not yet released" },
 ];
 
-// The words the key explains that no look draws, after the looks.
+// The words the key explains that no look draws, after the looks: a term, and a chip beside a board chip.
 const TERMS = [
   { words: "slice", means: "one piece of work on a milestone, from its first questions to its real-use check" },
+  { words: "retro due", means: "its retro is due: in Claude Code, run <code>/roadkeeper:retro-spec</code>" },
 ];
 
 // The words of the look `look`: the key's, a marker's name and the shut look's chip.

@@ -13,7 +13,7 @@ import { STRUCTURE_CAP, readsCode } from "./structure-model.mjs";
 import { moduleCountWords } from "./module-count-words.mjs";
 import { MAX_CYCLES, MAX_EXCEPTIONS, MAX_TESTS } from "./rulings.mjs";
 import { staleFinding, testsTaken, verdictOf } from "./report-findings.mjs";
-import { RULE, purityRulings } from "./inner-levels-pure.mjs";
+import { RULE, USES, purityRulings } from "./inner-levels-pure.mjs";
 import { plural } from "../../_text.mjs";
 
 // the line a check or a plan prints when a structure file is not read: it judges nothing past it
@@ -21,6 +21,8 @@ export const STRUCTURE_UNREAD = `unread    docs/roadkeeper/dependency-rules.md o
 
 // the first line of the purity refusal: the step that fixes it, the breaches under it
 const PURITY_STEP = `hard      ${RULE}  move each import and call below into an infrastructure or main file that hands its result in: a kernel, domain or application file does no I/O`;
+// the first line of the refusal of a C# project file enabling ImplicitUsings: the step, the project files under it
+const IMPLICIT_USINGS_STEP = `hard      ${RULE}  set ImplicitUsings to disable in each project file below: it compiles a kernel, domain or application file under global usings no file shows`;
 
 // the root files a root-files line names: enough to find the stray ones; past it they are counted
 const MAX_ROOT_FILES_NAMED = 20;
@@ -51,22 +53,22 @@ const buildAsksLine = (kind) => `asks      ${kind} — ${ASKS[kind]}`;
 // Paths print through printable, a reader's message through readerMessage: the lines reach agents.
 export function reportLines({ sm, facts }, check, judging) {
   const { snapshotOptional, stamping } = judging;
-  const purity = purityLines(sm), { judgements, levelNames, ...ruled } = violationLines(check.violations);
-  const owed = debtLines(check.debt, stamping), hard = [...purity.hard, ...ruled.hard], debt = [...owed.debt, ...purity.debt];
+  const purity = formatPurityLines(sm), { judgements, levelNames, ...ruled } = formatViolationLines(check.violations);
+  const owed = formatDebtLines(check.debt, stamping), hard = [...purity.hard, ...ruled.hard], debt = [...owed.debt, ...purity.debt];
   // a version exception the disk was judged for and no snapshot read
   const unjudged = Boolean(facts) && !judging.snapshotRead && sm.exceptions.some((x) => x.untilKind === "version");
-  const d = diskLines(sm, facts), unread = [...modelUnread(sm, check, unjudged && !snapshotOptional), ...d.unread];
+  const d = diskLines(sm, facts), unread = [...listModelUnreadLines(sm, check, unjudged && !snapshotOptional), ...d.unread];
   const groups = {
-    hard, unread, notes: unjudged && snapshotOptional ? [UNJUDGED_NOTE] : [], stale: d.stale, judgements, cycles: cycleLines(check.violations),
+    hard, unread, notes: unjudged && snapshotOptional ? [UNJUDGED_NOTE] : [], stale: d.stale, judgements, cycles: formatCycleLines(check.violations),
     // the groups past MAX_CYCLES, counted on a line of their own
     cyclesPast: check.cycles.more ? [`judgement cycle  ${check.cycles.more} more cycles past the first ${MAX_CYCLES}`] : [],
-    debt, coming: owed.coming, open: stamping === null ? [] : openLines(check.modules),
+    debt, coming: owed.coming, open: stamping === null ? [] : formatOpenLines(check.modules),
     // past the digest bound the files are not compared, so none is said shallow
-    shallow: facts && !facts.digest ? [] : shallowLines(check.modules), tests: d.tests, ignored: d.ignored,
+    shallow: facts && !facts.digest ? [] : formatShallowLines(check.modules), tests: d.tests, ignored: d.ignored,
   };
   const verdict = verdictOf({ hard: hard.length > 0, unread: unread.length > 0, stale: d.stale.length > 0 });
   const atop = [...grouped(unread), ...d.stale, ...placeAsksLines(levelNames)];
-  return { lines: printed(groups, stamping, `structure: ${verdict}`), atop, diskUnread: d.disk, failed: verdict !== "clean" };
+  return { lines: assembleCheckLines(groups, stamping, `structure: ${verdict}`), atop, diskUnread: d.disk, failed: verdict !== "clean" };
 }
 
 // Judgement lines, each { kind, line }, a kind's lines together in the order the kinds come, each kind's first line
@@ -81,7 +83,7 @@ function placeAsksLines(judgements, cap = GROUP) {
 // What the check prints: each group cut, at STAMP_SHOWN under a stamp, and the rest counted (the unread and stale lines
 // never cut by a stamp); the judgements under their asks lines; the cycles after them, a group of their own under the
 // cycle's asks line; the shallow? advisories; the tests and ignored counts; the verdict.
-function printed(g, stamping, verdictLine) {
+function assembleCheckLines(g, stamping, verdictLine) {
   const cap = stamping === null ? undefined : STAMP_SHOWN;
   const cycles = g.cycles.length ? [buildAsksLine("cycle"), ...grouped(g.cycles, cap)] : [];
   const lines = [...grouped(g.hard, cap), ...grouped(g.unread), ...g.notes, ...g.stale, ...placeAsksLines(g.judgements, cap), ...cycles, ...g.cyclesPast,
@@ -93,7 +95,7 @@ function printed(g, stamping, verdictLine) {
 
 // The unread lines the model gives: what its reader could not read, no modules, a version exception with no snapshot
 // (`unjudged`), and the test patterns and exceptions past their caps.
-function modelUnread(sm, check, unjudged) {
+function listModelUnreadLines(sm, check, unjudged) {
   const unread = sm.malformed.map((m) => `unread    ${readerMessage(m.where)} — ${readerMessage(m.what)}`);
   if (!readsCode(sm)) unread.push("unread    structure.json lists no modules and no files: rerun the structure command");
   if (unjudged) {
@@ -107,7 +109,7 @@ function modelUnread(sm, check, unjudged) {
 // Each violation but a cycle as a line, hard or judgement: a module's root files, a file without its level, a module
 // without one, else an edge's ends; a due exception named. A judgement as { kind, line }; the level-name judgements
 // also apart, for the tab.
-function violationLines(violations) {
+function formatViolationLines(violations) {
   const hard = [], judgements = [], levelNames = [];
   for (const v of violations) {
     if (v.kind === "cycle") continue;
@@ -120,37 +122,43 @@ function violationLines(violations) {
   return { hard, judgements, levelNames };
 }
 
-// The purity rulings' lines (inner-levels-pure.mjs): { hard, debt }. Hard: with a breach outside the baseline, the
-// line saying the step, then each breach, its file, line and what it imports or calls; debt: each baselined file
-// with its count of breaches.
-function purityLines(sm) {
+// A refused breach's line: its file, line and what it imports, calls or enables.
+const formatBreachLine = (b) => `          ${RULE}  ${printable(b.file)}:${b.line} ${b.uses} ${printable(b.name)}`;
+
+// The lines refusing `breaches` under the step `step`: none for no breach.
+const listRefusalLines = (step, breaches) => (breaches.length ? [step, ...breaches.map(formatBreachLine)] : []);
+
+// The purity rulings' lines (inner-levels-pure.mjs): { hard, debt }. Hard: with a C# project file enabling
+// ImplicitUsings, the line saying its step, then each; with another breach outside the baseline, the line saying the
+// step, then each; debt: each baselined file with its count of breaches.
+function formatPurityLines(sm) {
   const { refused, kept } = purityRulings(sm);
-  const found = refused.map((b) => `          ${RULE}  ${printable(b.file)}:${b.line} ${b.uses} ${printable(b.name)}`);
+  const enabling = refused.filter((b) => b.uses === USES.enables);
   return {
-    hard: found.length ? [PURITY_STEP, ...found] : [],
+    hard: [...listRefusalLines(IMPLICIT_USINGS_STEP, enabling), ...listRefusalLines(PURITY_STEP, refused.filter((b) => !enabling.includes(b)))],
     debt: kept.map((k) => `debt      ${RULE}  ${printable(k.file)} — ${plural(k.count, "breach", "breaches")} kept in structure.json's impureBaseline until fixed`),
   };
 }
 
 // a module with several root files: each named from the module's folder, the first MAX_ROOT_FILES_NAMED and the rest
 // counted
-const rootFilesWhere = (v) => {
+const describeRootFiles = (v) => {
   const names = v.files.slice(0, MAX_ROOT_FILES_NAMED).map((f) => printable(f.slice(v.module.length + 1))).join(", ");
   const more = v.files.length > MAX_ROOT_FILES_NAMED ? ` and ${v.files.length - MAX_ROOT_FILES_NAMED} more` : "";
   return `${printable(v.module)} — ${v.files.length} ${ROOT_FILES_WORDS.atRoot}: ${names}${more}; ${ROOT_FILES_WORDS.rule}`;
 };
 // a file a violation names: a file of mixed levels with its levels, innermost first
-const fileWhere = (v) => printable(v.file) + (v.levels ? ` (${v.levels.map((l) => printable(l)).join(", ")})` : "");
+const describeFile = (v) => printable(v.file) + (v.levels ? ` (${v.levels.map((l) => printable(l)).join(", ")})` : "");
 // where a ruling sits, as its line says it: root files, a file, a level named like a folder, a module, an edge's ends
 const describeWhere = (v) => {
-  if (v.files) return rootFilesWhere(v);
-  if (v.file) return fileWhere(v);
+  if (v.files) return describeRootFiles(v);
+  if (v.file) return describeFile(v);
   if (v.level) return `level ${printable(v.level)} is named like the folder of module ${printable(v.module)}`;
   return v.module && !v.from ? printable(v.module) : `${printable(v.from)} → ${printable(v.to)}`;
 };
 
 // A cycle: one line naming its group's modules, then its two-way pairs, each list cut and the rest counted.
-function cycleLines(violations) {
+function formatCycleLines(violations) {
   const lines = [];
   for (const v of violations) {
     if (v.kind !== "cycle") continue;
@@ -163,7 +171,7 @@ function cycleLines(violations) {
 
 // The debt an exception still covers, and under a stamp what it makes due: an exception whose version it reaches,
 // or passes; no day comes by a stamp.
-function debtLines(covered, stamping) {
+function formatDebtLines(covered, stamping) {
   const debt = [], coming = [];
   for (const v of covered) {
     const line = `${v.kind}  ${describeWhere(v)} — excepted until ${printable(v.exception.until)} (dependency-rules.md:${v.exception.line})`;
@@ -177,7 +185,7 @@ function debtLines(covered, stamping) {
 // Each module reached from outside, most open first, in the page's words (moduleCountWords), the paths in them
 // printable, then its inner modules' files reached past it: after a comma, or, with none of its own files reached, as
 // the way in, after a " · ".
-function openLines(records) {
+function formatOpenLines(records) {
   const skipped = (m) => m.pastInterface + m.innerPast.length;
   const mods = [...records].filter(([, m]) => m.total && (m.reached || m.innerPast.length))
     .sort(([, a], [, b]) => b.reached / b.total - a.reached / a.total || skipped(b) - skipped(a));
@@ -189,7 +197,7 @@ function openLines(records) {
 
 // An advisory, not a violation, for each module whose one code file is its entry: it hides nothing (ADR 0004), likely a
 // feature folder.
-function shallowLines(records) {
+function formatShallowLines(records) {
   return [...records].filter(([, m]) => m.shallow).map(([p]) => `shallow?  ${printable(p)} — its one code file is its entry, none private`);
 }
 
@@ -204,7 +212,7 @@ export function diskLines(sm, facts) {
   const said = (line) => { out.unread.push(line); out.disk.push(line); };
   for (const m of facts.missing) said(`unread    module ${printable(m)} has no plain folder on disk`);
   if (!facts.digest) said(`unread    the modules could not be digested: ${readerMessage(facts.over)}`);
-  const onDisk = new Map(Object.entries(facts.files)), stale = staleLine(sm, facts, onDisk);
+  const onDisk = new Map(Object.entries(facts.files)), stale = formatStaleLine(sm, facts, onDisk);
   if (stale) out.stale.push(stale);
   if (facts.ignored.length) out.ignored = `ignored   ${facts.ignored.length} files match ## Ignore and are out of the digest`;
   if (!facts.digest) return out;
@@ -222,7 +230,7 @@ const STALE_WORDS = {
   loose: () => "structure.json lists other files no module holds than the disk has",
 };
 // The one stale line, or null: the stale finding said, then the step.
-function staleLine(sm, facts, onDisk) {
+function formatStaleLine(sm, facts, onDisk) {
   const found = staleFinding(sm, facts, onDisk);
   return found ? `stale     ${STALE_WORDS[found.kind](found)}: ${RESTAMP}` : null;
 }

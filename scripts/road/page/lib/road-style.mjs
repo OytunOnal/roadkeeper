@@ -223,7 +223,7 @@ export const ROAD_STYLE = `
   .slice.mock .dot::before { background: var(--done-soft); border: 2px solid var(--done); }
   .tag.m { color: var(--done); border-color: var(--done); background: transparent; }
   .legend .m::before { background: var(--done-soft); border: 1.5px solid var(--done); }
-  /* active, and "waits on your word": the waiting colours, Waiting on you's */
+  /* active, "waits on your word" and "retro due": the waiting colours, Waiting on you's */
   .slice.now .dot::before { background: var(--warn); }
   .legend .a::before { background: var(--warn); }
   .tag.a, .tag.wait { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }

@@ -46,7 +46,7 @@ export function describeFailure(kind, { again = null, issue = null } = {}) {
   return `${again}: ${words}`;
 }
 
-// A command's words for its failed read `tracker` (scripts/_tracker.mjs, readTracker's result): its kind's words, a
+// A command's words for its failed read `tracker` (scripts/tracker/tracker.mjs, readTracker's result): its kind's words, a
 // kind passing on its own opening with RUN_AGAIN, then gh's own first line, as the read cut it, but for a kind whose
 // gh line misleads (GH_LINE_MISLEADS).
 export function describeCommandFailure(tracker) {

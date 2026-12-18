@@ -1,11 +1,17 @@
 // @level kernel
 // Roadkeeper — what the scripts and hooks share about text: escaping for a pattern, counts with their noun,
-// cutting and lines; dates.
+// cutting and lines; a path's slashes; dates.
 
 // ------------------------------------------------------------------ text
 
 // A string as a regular expression matches it, literally: every character a pattern reads as syntax escaped.
 export const escapeForPattern = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// A path as another program printed it, Windows' or POSIX's, with each `\` written as `/`.
+export const toSlashes = (path) => path.replace(/\\/g, "/");
+
+// A path as toSlashes writes it, every leading `./` dropped: `././a/b` and `.\a\b` as `a/b`.
+export const toSlashesWithoutLeadingDots = (path) => toSlashes(path).replace(/^(\.\/)+/, "");
 
 // Self-contained: the Architecture tab embeds it into its page by its source text.
 export function plural(n, one, many = one + "s") {

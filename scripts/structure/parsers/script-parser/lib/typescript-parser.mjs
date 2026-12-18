@@ -9,13 +9,12 @@
 
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { toSlashes } from "../../../../_text.mjs";
 import { readerMessage } from "../../../lib/printable.mjs";
 import { SOURCE_MAX_NESTING, nestingStop } from "../../lib/source-bounds.mjs";
 
 // a compiler's message is cut here: a stop stays one readable line
 const WORDS = 600;
-
-export const posix = (p) => p.split("\\").join("/");
 
 // What the compiler `ts` reads of the files given, under the root's `tsconfig` (null for none): { options, heritage,
 // declarations }, the compiler's options, the `implements` and `inheritance` edges between `files`, and each of
@@ -55,7 +54,7 @@ function heritageEdges(ts, root, { files, options }) {
     let sym = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(t.expression) ? t.expression.name : t.expression);
     if (sym && sym.flags & ts.SymbolFlags.Alias) sym = checker.getAliasedSymbol(sym);
     const decl = sym?.declarations?.[0];
-    return decl ? posix(relative(root, decl.getSourceFile().fileName)) : null;
+    return decl ? toSlashes(relative(root, decl.getSourceFile().fileName)) : null;
   };
   const heritageClauses = (node) => (ts.isClassLike(node) || ts.isInterfaceDeclaration(node) ? node.heritageClauses || [] : []);
   // another file among those read
@@ -70,7 +69,7 @@ function heritageEdges(ts, root, { files, options }) {
     return ts.forEachChild(node, (child) => visit(from, child, depth + 1));
   };
   for (const sf of program.getSourceFiles()) {
-    const from = posix(relative(root, sf.fileName));
+    const from = toSlashes(relative(root, sf.fileName));
     if (read.has(from) && visit(from, sf, 0)) return nestingStop(from);
   }
   return { edges };

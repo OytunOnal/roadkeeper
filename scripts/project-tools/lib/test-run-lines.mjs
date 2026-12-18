@@ -1,10 +1,11 @@
 // @level presentation
 // Roadkeeper — the green's `{tests}` step's own lines (test-run.mjs): its total line, and its slowest test files with
-// what their seconds are (_slowest-lines.mjs's format).
+// what their seconds are, in the shape _slowest-files-report.mjs states.
 
-import { formatSlowestLines, TESTS_LABEL } from "../../_slowest-lines.mjs";
+import { HEADING, TESTS_LABEL, UNTIMED } from "../../_slowest-files-report.mjs";
 import { plural } from "../../_text.mjs";
 
+const NOT_GIVEN = `${HEADING}: times not given`; // said when no file has a time
 const OWN_SAID = "each its run's seconds"; // the slowest files' seconds, each a run's own
 const SUMMED_SAID = "each its cases' times summed, a file's load time left out"; // each its cases' times summed
 // some a run's own, some its cases' times summed
@@ -29,11 +30,23 @@ export const totalLine = ({ cases, files, failed, noCaseFileCount, seconds }) =>
   `${TESTS_LABEL}: ${plural(cases.length, "case")} in ${plural(files.length, "file")}, ` +
   `${sayHowCasesEnded({ cases, failed, noCaseFileCount })} (${seconds.toFixed(1)} s)`;
 
+// The lines naming each test file of a run that read cases but none from it: its path, then "no case read" under it.
+export const listNoCaseLines = (files) => files.flatMap((file) => [file, "  no case read"]);
+
 // What the files' seconds (each { file, seconds, summed }) are: each a run's own, each its cases' times summed, or some
 // of each.
 function describeSeconds(timed) {
   if (!timed.some((t) => t.summed)) return OWN_SAID;
   return timed.some((t) => !t.summed) ? MIXED_SAID : SUMMED_SAID;
+}
+
+// The lines naming the slowest test files: with `slowest` empty, one saying the times are not given; else the heading
+// saying how their seconds were found (`how`), each of `slowest` ({ file, seconds }) with its seconds, then one
+// counting the `untimed` files, when any.
+function formatSlowestLines({ how, slowest, untimed }) {
+  if (!slowest.length) return [NOT_GIVEN];
+  const untimedLine = untimed ? [`${UNTIMED}${plural(untimed, "file")}`] : [];
+  return [`${HEADING}, ${how}:`, ...slowest.map(({ file, seconds }) => `  ${seconds.toFixed(3)} s  ${file}`), ...untimedLine];
 }
 
 // The lines naming the slowest test files, each with its seconds (formatSlowestLines): `timed` every file timed, each

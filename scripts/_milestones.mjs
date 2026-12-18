@@ -1,5 +1,5 @@
 // @level domain
-// Roadkeeper — the milestone rules: the board's labels and work in flight, what a milestone counts, its slices and the cap,
+// Roadkeeper — the milestone rules: the board's labels and work in flight, the retro label, what a milestone counts, its slices and the cap,
 // an issue and its spec as one slice, a real use's slice, ready to close, a title's version and name, the milestones'
 // version order and the last version. Reads milestones and issues as the tracker cleans them; plain data in and out,
 // no disk, clock, network or process.
@@ -9,6 +9,8 @@ import { compareVersions, versionOf } from "./_versions.mjs";
 export const CAP = 5;                          // slices a milestone holds at most (steward's versions.md, The cap)
 export const FOLD_LABEL = "duplicate";         // the label a folded issue closes with (GLOSSARY, Fold)
 export const WAITING_LABEL = "waiting-on-you"; // the label of what only the human can act on (GLOSSARY, waiting-on-you)
+export const RETRO_LABEL = "retro";            // a spec whose retro is due: taken at real-green, off once its rulings are posted
+export const ACTIVE_LABEL = "active";          // the label marking the slice in progress
 const REAL_USE = /^Real use of #(\d{1,9})/;   // the title of the issue a merge opens for the slice's real use
 const COMPLETED = "COMPLETED";                 // the close reason of a slice done, as the snapshot keeps it
 const SPECCED = /^\s*specced in #(\d{1,9})\b/i; // the comment a slice issue closes with once its spec is published
@@ -22,7 +24,7 @@ export const isTicket = (i) => Boolean(i.parent);
 export const BOARD = [
   { label: "real-green", inFlight: false },
   { label: "mock-green", inFlight: true },
-  { label: "active", inFlight: true },
+  { label: ACTIVE_LABEL, inFlight: true },
 ];
 // work in flight: an open issue labelled `active` or `mock-green` (GLOSSARY, In flight)
 export const inFlight = (i) => i.state === "OPEN" && BOARD.some((b) => b.inFlight && i.labels.includes(b.label));

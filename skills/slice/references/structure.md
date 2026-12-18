@@ -80,7 +80,7 @@ Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/structure-check.mjs` in the project root
 - an import into a deep module past its entry, a test's too;
 - a cycle between modules;
 - a level named like a module's folder;
-- a kernel, domain or application Python file importing anything but the project's own modules and the standard modules that do no I/O, or calling the clock or the built-in `open` (`inner-levels-pure`; a module the project holds is its own, even when it shadows a standard one's name): the files breaking it when the structure command first wrote `impureBaseline` sit in its `impureBaseline`, shown as debt until fixed, and a fixed file leaves it;
+- a kernel, domain or application Python file importing anything but the project's own modules and the standard modules that do no I/O, or calling the clock or the built-in `open`, or such a C# file using a namespace outside the .NET ones that do no I/O, `Console` or `Environment`, or reading the clock, its `.csproj`'s `<Using>` items, and those of each `Directory.Build.props` at or above it, read as its own `using`s (`inner-levels-pure`; a module the project holds is its own, even when it shadows a standard one's name): the files of both languages breaking it when the structure command first wrote `impureBaseline` sit in its `impureBaseline`, shown as debt until fixed, and a fixed file leaves it; a `.csproj` compiling such a file with `ImplicitUsings` enabled, by it or a `Directory.Build.props` over it, is refused, never debt;
 - debt still covered by exceptions;
 - a `structure.json` older than the code.
 

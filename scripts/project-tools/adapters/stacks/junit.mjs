@@ -2,56 +2,16 @@
 // Roadkeeper — the test cases of a JUnit XML text: each <testcase>, with the names of the <testsuite> elements around it,
 // its name, classname and file attributes, its time attribute's seconds (null for none or a malformed one), and its
 // outcome: FAIL with a <failure> or <error> inside, else SKIP with a <skipped>, else PASS; a FAIL's detail is its failure's message, else its text, and its text is kept beside; a SKIP's
-// reason is its skip's message. A hand scanner over the text, bounded by its length: comments, CDATA outside a failure,
-// processing instructions and declarations are passed over; attribute values are decoded of the five named entities
-// and the numeric ones. Reads no tag it cannot parse.
+// reason is its skip's message. The text is walked by _xml-markup.mjs, bounded by its length; CDATA counts only inside a
+// failure. Reads no tag it cannot parse.
 
-const DETAIL_KEPT = 2000; // characters of a failure's text kept: its message and the first lines of its stack
-const NAME = /[A-Za-z_][\w.:-]*/y; // an element's or attribute's name, as JUnit writers spell them
-const ATTRIBUTE = /\s+([A-Za-z_][\w.:-]*)\s*=\s*("[^"]*"|'[^']*')/y; // a quoted value may hold ">": Node's runner leaves it
-const TAG_END = /\s*(\/?)>/y; // a tag's end, "/" when it is empty
-// a markup that is no element: its opening and its end
-const PASSED_OVER = [["<!--", "-->"], ["<![CDATA[", "]]>"], ["<?", "?>"], ["<!", ">"]];
-const NAMED = new Map([["lt", "<"], ["gt", ">"], ["amp", "&"], ["quot", "\""], ["apos", "'"]]); // XML's five entities
-const MAX_CODE_POINT = 0x10ffff; // Unicode's last: a reference past it reads as "?"
+import { walkMarkup } from "../../../_xml-markup.mjs";
+
+export const DETAIL_KEPT = 2000; // characters of a failure's text kept: its message and the first lines of its stack
 const SECONDS = /^\d+(?:\.\d+)?(?:[eE][-+]?\d+)?$/; // a time attribute as JUnit writers write it: "0.070840", "1e-3"
 
 // A time attribute's seconds; null for none or one not written as seconds.
 const parseSeconds = (time) => (time !== undefined && SECONDS.test(time.trim()) ? Number(time.trim()) : null);
-
-const codePoint = (n) => {
-  const isCharacter = Number.isInteger(n) && n > 0 && n <= MAX_CODE_POINT;
-  return isCharacter ? String.fromCodePoint(n) : "?";
-};
-const reference = (e) => (e[1] === "x" ? codePoint(parseInt(e.slice(2), 16)) : codePoint(parseInt(e.slice(1), 10)));
-const decoded = (s) => s.replace(/&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|lt|gt|amp|quot|apos);/g, (_, e) => (e[0] === "#" ? reference(e) : NAMED.get(e)));
-
-// The element's attributes from `at`, a map with no prototype, and where they end.
-function attributesAt(text, at) {
-  const attributes = Object.create(null);
-  let end = at;
-  for (let a; (ATTRIBUTE.lastIndex = end, a = ATTRIBUTE.exec(text)); end = ATTRIBUTE.lastIndex) attributes[a[1]] = decoded(a[2].slice(1, -1));
-  return { attributes, end };
-}
-
-// The markup at `at`, a "<": { end, cdata } for one passed over, { end, name, close, empty, attributes } for a tag,
-// { end } past a "<" that opens neither.
-function markupAt(text, at) {
-  for (const [opening, closing] of PASSED_OVER) {
-    if (!text.startsWith(opening, at)) continue;
-    const stop = text.indexOf(closing, at + opening.length);
-    const end = stop < 0 ? text.length : stop + closing.length;
-    return { end, cdata: opening === "<![CDATA[" ? text.slice(at + opening.length, stop < 0 ? text.length : stop) : null };
-  }
-  const close = text[at + 1] === "/";
-  NAME.lastIndex = at + (close ? 2 : 1);
-  const name = NAME.exec(text);
-  if (!name) return { end: at + 1 };
-  const { attributes, end } = attributesAt(text, NAME.lastIndex);
-  TAG_END.lastIndex = end;
-  const tail = TAG_END.exec(text);
-  return tail ? { end: TAG_END.lastIndex, name: name[0], close, empty: tail[1] === "/", attributes } : { end: at + 1 };
-}
 
 // A <testsuite> tag: its name opened or closed around the cases inside it.
 function onSuite(state, { close, empty, attributes }) {
@@ -97,14 +57,6 @@ function onText(state, text) {
 // skipReason }, `time` its seconds or null, `text` the failure's text, `skipReason` a SKIP's <skipped> message, each ""
 // for none.
 export function junitCases(text) {
-  const state = { suites: [], open: null, inFailure: false, cases: [] };
-  let at = 0;
-  for (let next; (next = text.indexOf("<", at)) >= 0;) {
-    if (next > at) onText(state, decoded(text.slice(at, next)));
-    const markup = markupAt(text, next);
-    if (markup.cdata != null) onText(state, markup.cdata);
-    else if (markup.name) onTag(state, markup);
-    at = markup.end;
-  }
+  const state = walkMarkup(text, { suites: [], open: null, inFailure: false, cases: [] }, { onTag, onText });
   return state.cases.map((c) => ({ ...c, detail: (c.detail || c.text).trim(), text: c.text.trim(), skipReason: c.skipReason.trim() }));
 }

@@ -9,7 +9,8 @@
 // `green` step of docs/roadkeeper/commands.json in order, from that root, and stops at the first red one with its last
 // lines; then writes the green stamp for the tested tree in the main checkout's .run/. A tree already stamped is green
 // with nothing run; a tree differing from a stamped one only in files no step reads runs its doc tests alone, no
-// structure check. A red run is recorded for the tree there too. In a linked worktree with no install, the main
+// structure check; failing that, one differing only in those and step-read files (`readByStepsOnly`) runs every step
+// but `["{tests}"]`, then its doc tests, no structure check, and is stamped. A red run is recorded for the tree there too. In a linked worktree with no install, the main
 // checkout's is linked in first (scripts/project-tools/).
 //
 // --rerun-failed: the structure check, then the test files the tree's red run failed, alone, then the steps it never

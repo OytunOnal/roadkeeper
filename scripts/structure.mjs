@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // @level main
-// Roadkeeper — the structure command for a JavaScript, TypeScript, Astro or Python project:
+// Roadkeeper — the structure command for a JavaScript, TypeScript, Astro, Python or C# project:
 // `node <roadkeeper>/scripts/structure.mjs [--root <path>] [--packages <folder>]`. It acts on the tree --root names,
 // resolved against the working directory, else the directory it is run in (scripts/_root-option.mjs), and writes that
 // tree's docs/roadkeeper/structure.json from its code, stamped in the same run, so `files`, `loose` and `digest` are
-// current after one run. It records the kernel, domain and application Python files' breaches of purity
+// current after one run. It records the kernel, domain and application Python and C# files' breaches of purity
 // (`impure`), and keeps as their baseline (`impureBaseline`) the files breaking it when it first wrote that field, less
 // each one fixed since: the list never grows. What it reads, and what stops it, is the structure module's (scripts/structure/: `graph`,
 // `parsers`); its dependency-cruiser, TypeScript and Astro compiler come from the node_modules in the --packages folder,

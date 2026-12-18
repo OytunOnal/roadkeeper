@@ -1,7 +1,7 @@
 // @level application
 // Roadkeeper — the kinds of a failed tracker read, the tracker port's outcomes: the tracker names one
-// (scripts/_tracker.mjs, classifyFailure); their words are scripts/_tracker-words.mjs's. An incomplete list's failure
-// is made here, for the tracker and its calls (scripts/_start-tracker-read.mjs) alike.
+// (scripts/tracker/, classifyFailure); their words are scripts/_tracker-words.mjs's. An incomplete list's failure
+// is made here, for the tracker and its calls alike.
 
 // each kind by its name, one string the tracker writes and the page reads
 export const FAILURE_KIND = Object.freeze({
@@ -14,7 +14,7 @@ export const FAILURE_KIND = Object.freeze({
   other: "other",               // any other failure
   incompleteIssues: "incomplete-issues",         // GitHub's lists of issues disagree, or a page of them is not of its shape
   incompleteMilestones: "incomplete-milestones", // GitHub's list of milestones lacks a milestone an issue names
-  notFound: "not-found",        // GitHub's 404 for a read naming one issue (scripts/_tracker.mjs, openTrackerRead)
+  notFound: "not-found",        // GitHub's 404 for a read naming one issue (scripts/tracker/tracker.mjs, openTrackerRead)
 });
 
 // whether `kind` is one of FAILURE_KIND's

@@ -11,6 +11,7 @@
 import { lstatSync } from "node:fs";
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { isPlainDir, lexists, readPlainFile } from "../../_files.mjs";
+import { toSlashes } from "../../_text.mjs";
 import { checkouts } from "./worktree.mjs";
 
 const MANIFEST = "package.json"; // npm's manifest, at the root
@@ -76,7 +77,7 @@ function classifyPath(main, written) {
   const steps = stepsUp(parts);
   if (!steps) return null;
   if (steps === parts.length) return { written, from, refused: "it holds the root" };
-  if (stepsUp(posix.normalize(written.replace(/\\/g, "/")).split("/")) > MAX_STEPS) return { written, from, refused: `more than ${MAX_STEPS} steps up` };
+  if (stepsUp(posix.normalize(toSlashes(written)).split("/")) > MAX_STEPS) return { written, from, refused: `more than ${MAX_STEPS} steps up` };
   const refused = folderRefusal(main, from, steps);
   return refused ? { written, from, refused } : { written, from, steps };
 }

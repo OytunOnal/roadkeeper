@@ -4,32 +4,33 @@
 //
 // A file belongs to the deepest module above it. Every source file (SOURCE) outside the modules is read, tests
 // included, since the structure command records their edges; only those no `## Tests` pattern names are listed as
-// `loose`. What `## Ignore` names is taken out and counted.
+// `loose`. Every C# project file and `Directory.Build.props` outside them is read too, since the structure command
+// reads them for purity, and listed nowhere. What `## Ignore` names is taken out and counted.
 
 import { globMatch, pathAndParents } from "./path-match.mjs";
-import { SOURCE } from "./source-paths.mjs";
+import { SOURCE, isCsharpBuildFile } from "./source-paths.mjs";
 import { structurePath } from "./structure-path.mjs";
 import { testOf } from "./rulings.mjs";
 import { diskRefuses } from "./report-findings.mjs";
 
 // What a digest of these modules reads: { walked, the folders to walk, outer modules first so a nested one already read
-// is passed over; reads(rel), whether a file met is read: a module's, or under the `loose` option a source file no
-// module holds; ignored(rel), whether ## Ignore takes it out; grouped(sorted), the files read by module, in declaration
-// order, and the rest no test pattern names as `loose` }.
+// is passed over; reads(rel), whether a file met is read: a module's, or under the `loose` option a source file or a C#
+// build file no module holds; ignored(rel), whether ## Ignore takes it out; grouped(sorted), the files read by module,
+// in declaration order, and the source files of the rest no test pattern names as `loose` }.
 export function stalenessDigest(modulePaths, { ignore = [], tests = [], loose = false } = {}) {
   const mods = [...new Set(modulePaths)], modSet = new Set(mods);
   const deepest = (f) => { for (const p of pathAndParents(f)) if (modSet.has(p)) return p; return null; };
   const isTest = testOf(tests);
   return {
     walked: [...mods].sort(),
-    reads: (rel) => deepest(rel) !== null || (loose && SOURCE.test(rel)),
+    reads: (rel) => deepest(rel) !== null || (loose && (SOURCE.test(rel) || isCsharpBuildFile(rel))),
     // the patterns as structureModel read them: it keeps at most MAX_IGNORE
     ignored: (rel) => ignore.some((p) => globMatch(p, rel)),
     grouped: (sorted) => {
       const files = new Map(mods.map((m) => [m, []])), outside = [];
       for (const p of sorted) {
         const m = deepest(p);
-        if (m) files.get(m).push(p); else if (!isTest(p)) outside.push(p);
+        if (m) files.get(m).push(p); else if (SOURCE.test(p) && !isTest(p)) outside.push(p);
       }
       return { files, loose: outside };
     },

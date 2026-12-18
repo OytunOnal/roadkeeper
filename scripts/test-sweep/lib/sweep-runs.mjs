@@ -1,5 +1,6 @@
 // @level application
-// Roadkeeper — the test sweep's runs: every test file of the suite run whole once, side by side, then each test file
+// Roadkeeper — the test sweep's runs: every test file of the suite run whole once, side by side as the project tools'
+// `runSideBySide` allows (one at a time where a stack's runs share one build output), then each test file
 // the cards name run without every card's cases, then, when several cards share it, without each card's cases alone;
 // every run under each coverage reader, its data and results in a folder of its own the run folders it is handed make
 // (open-run-folders.mjs), removed once read. A reader that could not read a carded file's whole run says so on each of its
@@ -57,7 +58,8 @@ async function coveredRun(sweep, start, { file, keep, name }) {
 // unread }.
 const wholeRun = (sweep, { file, name }) => coveredRun(sweep, sweep.runs.runWhole, { file, name });
 
-// The test file run keeping only the case ids `keep` (coveredRun); none kept runs nothing and reaches nothing.
+// The test file run keeping only the cases `keep`, as its whole run read them (coveredRun); none kept runs nothing and
+// reaches nothing.
 async function keepingRun(sweep, { file, keep, name }) {
   if (!keep.length) return { ran: null, cases: [], stop: null, crash: null, reach: new Reach(), unread: [] };
   return coveredRun(sweep, sweep.runs.runKeeping, { file, keep, name });
@@ -83,9 +85,9 @@ function findEndedWhole(wholes) {
 
 // The lines the whole run lost when the file ran without `leftOut` (a Set of case ids), the cases of the cards
 // numbered `cards`: a promise of { lost }, or { refusedLines } when it stopped its file early or crashed, or ran one
-// of them anyway. `whole`: wholeRun's, `ids` every case id it read.
-async function lostWithout(sweep, { file, whole, ids, leftOut, cards, name }) {
-  const left = await keepingRun(sweep, { file, keep: ids.filter((id) => !leftOut.has(id)), name });
+// of them anyway. `whole`: wholeRun's, `read` each case it read, once by its id.
+async function lostWithout(sweep, { file, whole, read, leftOut, cards, name }) {
+  const left = await keepingRun(sweep, { file, keep: read.filter((c) => !leftOut.has(c.id)), name });
   const ended = listRunEndRefusal(left, nameRunWithout(file, cards));
   if (ended.length) return { refusedLines: ended };
   if (left.cases.some((c) => leftOut.has(c.id))) return { refusedLines: [`${LABEL}: ${CASES_NOT_CHOSEN}`] };
@@ -103,7 +105,7 @@ function findUnreadCase(fileCards, ids) {
 
 // Each card's own lines lost when several cards share the file: a promise of { alone, shared }, `alone` the cards'
 // reaches in their order, `shared` what only all of them together reached, or { refusedLines }. `file`: { file, whole,
-// ids, lostAll, index }.
+// read, lostAll, index }.
 async function narrowToCards(sweep, file, fileCards) {
   const alone = [];
   for (const card of fileCards) {
@@ -119,14 +121,14 @@ async function narrowToCards(sweep, file, fileCards) {
 // or { refusedLines }. `whole`: wholeRun's run of the file.
 async function fileLost(sweep, { file, index, whole }, fileCards) {
   if (!whole.cases.length) return { fault: { card: fileCards[0].number, what: `its file's run read no case (${whole.ran.why || "exit 0"})` } };
-  const ids = [...new Set(whole.cases.map((c) => c.id))];
-  const unread = findUnreadCase(fileCards, ids);
+  const read = [...new Map(whole.cases.map((c) => [c.id, c])).values()];
+  const unread = findUnreadCase(fileCards, read.map((c) => c.id));
   if (unread) return { fault: unread };
   const [leftOut, cards] = [new Set(fileCards.flatMap((c) => c.cases)), fileCards.map((c) => c.number)];
-  const all = await lostWithout(sweep, { file, whole, ids, leftOut, cards, name: `file-${index}-without-all` });
+  const all = await lostWithout(sweep, { file, whole, read, leftOut, cards, name: `file-${index}-without-all` });
   if (!all.lost) return all;
   if (fileCards.length === 1) return { alone: [all.lost], shared: new Reach() };
-  return narrowToCards(sweep, { file, whole, ids, lostAll: all.lost, index }, fileCards);
+  return narrowToCards(sweep, { file, whole, read, lostAll: all.lost, index }, fileCards);
 }
 
 // The lines of the suite's other test files' whole runs (suiteRuns'), joined: a reach.

@@ -3,7 +3,7 @@
 // Roadkeeper — the nudge (SessionStart hook).
 //
 // In a project with docs/roadkeeper/, reads from the tracker what its line counts, within the hook's time and writing no
-// snapshot (scripts/_tracker.mjs, readTrackerForCounts), or, when that read fails, the snapshot docs/roadkeeper/issues.json;
+// snapshot (scripts/tracker/tracker.mjs, readTrackerForCounts), or, when that read fails, the snapshot docs/roadkeeper/issues.json;
 // redraws The Road from the snapshot on the default branch; then says in one line what The Road's model (scripts/road/)
 // counts from that read and docs/roadkeeper/metrics.md: the current milestone when it is ready to close, the open issues no one has triaged, today's
 // waiting-on-you issues with how many are late and the oldest known age, those set aside (waiting on something else
@@ -15,9 +15,9 @@
 import { fileURLToPath } from "node:url";
 import { todayLocal } from "./_clock.mjs";
 import { recordsDir } from "./_files.mjs";
-import { readTrackerForCounts } from "./_tracker.mjs";
 import { roadModel, sessionLine } from "./road/road.mjs";
 import { NAMED_PAGE_PATH, markNewestPageNamed } from "./tidy-up/tidy-up.mjs";
+import { readTrackerForCounts } from "./tracker/tracker.mjs";
 import { drawRoadAtHome, readInput, repoRoot } from "./_hook.mjs";
 
 const ROAD = fileURLToPath(new URL("./road.mjs", import.meta.url)); // found from this file: a hook runs anywhere

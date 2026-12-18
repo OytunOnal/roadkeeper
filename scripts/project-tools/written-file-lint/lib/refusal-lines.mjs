@@ -61,14 +61,14 @@ const buildCauseLines = (causes, build) => new Map([[causes.failed, (judged) => 
   [causes.eslintStopped, (judged) => [build.eslintStopped(judged)]]]);
 
 // A breach's line, built from its numbers and fixed words alone.
-function breachLine(path, { line, rule, numbers }) {
+function formatBreachLine(path, { line, rule, numbers }) {
   const id = isRuleId(rule) ? rule : "rule";
   return `${path}:${showLineNumber(line)} ${id} ${isNumbers(numbers) ? `${numbers[0]} > ${numbers[1]}` : "refused"}`;
 }
 
 // The refusal's lines for these breaches of the file shown at `path`: LINES_SHOWN said one by one, the rest counted.
 function buildBreachLines(path, breaches) {
-  const lines = breaches.slice(0, LINES_SHOWN).map((b) => breachLine(path, b));
+  const lines = breaches.slice(0, LINES_SHOWN).map((b) => formatBreachLine(path, b));
   const more = breaches.length - lines.length;
   return more > 0 ? [...lines, `and ${plural(more, "breach", "breaches")} more`] : lines;
 }

@@ -69,7 +69,7 @@ function writeLinesFile(folder, cards, { coverage, shared }) {
 async function readCoverage(runs, { cards, shown, work }, say) {
   if (runs.noInstallLine) say(`${LABEL}: ${runs.noInstallLine}`);
   await runs.runBefore((line) => say(line.startsWith(" ") ? line : `${LABEL}: ${line}`));
-  const folders = openRunFolders(work, { root: runs.root, codeFile: runs.codeFile });
+  const folders = openRunFolders(work, { root: runs.root, codeFile: runs.codeFile, collectsCoverage: runs.collectsCoverage });
   const found = await sweepCoverage({ runs, folders, say }, cards);
   if (found.fault) return { refusedLines: [`${LABEL}: fix card ${found.fault.card} in ${shown}: ${found.fault.what}`] };
   return found;

@@ -2,42 +2,34 @@
 // Roadkeeper — the retro's table of a slice's runs: the transcripts Claude Code keeps for the project, cut to the
 // slice window, one row a run holding a message or a call in it.
 
-import { openTrackerRead } from "../_tracker.mjs";
+import { openTrackerRead } from "../tracker/tracker.mjs";
 import { readSlowestInOutputFile } from "./lib/green-output.mjs";
 import { findGreens } from "./lib/green-runs.mjs";
 import { countHooksAndErrors } from "./lib/hook-and-error-counts.mjs";
 import { countAgentWaits, countRun, countWaits } from "./lib/run-counts.mjs";
 import { formatRunsTable } from "./lib/runs-table.mjs";
 import { findTestRuns } from "./lib/test-runs.mjs";
-import { readTimelines } from "./lib/read-timelines.mjs";
-import { readEntryFacts } from "./lib/read-entry-facts.mjs";
 import { findLatestMatchingSession, findTranscriptFolder, listSessionsWrittenSince, MAX_TRANSCRIPTS, nameRun, pickTranscriptsToRead,
-  readEntriesIn } from "../transcripts/transcripts.mjs";
-import { buildReadFailureLine } from "./lib/build-read-failure-line.mjs";
-
-// what a failed read of the window stops the command with, readSliceWindow's refusal for a thrown error
-export { buildReadFailureLine };
+  readEntriesIn, readEntryFacts } from "../transcripts/transcripts.mjs";
 import { LINE_BYTES_CAP } from "../_transcript-lines.mjs";
-import { readSliceWindowFrom } from "./lib/window-read.mjs";
+import { findIssuesLabelled } from "./lib/find-issues-labelled.mjs";
 import { findOwnersMessage, LABEL_SLACK, LOOKBACK } from "./lib/find-owners-message.mjs";
-import { describeWindow } from "./lib/slice-window.mjs";
+import { describeWindow, readSliceWindowFrom } from "./slice-window/slice-window.mjs";
 
-// The slice window of `spec` at `root`'s tracker, ending at `now` while the slice holds `active` and no other issue
-// is labelled after it: { window: { from, to, issues, ending } } (window-read.mjs's) or { refused }, a failed read said
-// as a refusal.
-export function readSliceWindow(root, spec, now) {
-  try {
-    return readSliceWindowFrom((budget) => readTimelines(openTrackerRead(root, budget)), spec, now);
-  } catch (e) {
-    return { refused: buildReadFailureLine(e) };
-  }
-}
+// The slice window of `spec` at `root`'s tracker, ending at `now` while the spec is open and the slice holds
+// `active`: { window } or { refused } (slice-window.mjs's).
+export const readSliceWindow = (root, spec, now) => readSliceWindowFrom((budget) => openTrackerRead(root, budget), spec, now);
+
+// A session's entries as findOwnersMessage takes them: each { time, isTyped, labelled }, `labelled` the issues its
+// calls add `active` to (find-issues-labelled.mjs).
+const readLabelFacts = (entries) => readEntryFacts(entries)
+  .map(({ time, isTyped, calls }) => ({ time, isTyped, labelled: calls.flatMap(findIssuesLabelled) }));
 
 // The owner's message opening `window` (findOwnersMessage's { called, opened }) in the session among `sessions` whose
 // call added the label latest, with its `transcript`; null when no session holds the call. Each session is read only
 // in `searched`, { from, to }.
 const findLatestLabelCall = (sessions, window, searched) => findLatestMatchingSession(sessions, searched,
-  (entries) => findOwnersMessage(readEntryFacts(entries), { time: window.from, issues: window.issues }));
+  (entries) => findOwnersMessage(readLabelFacts(entries), { time: window.from, issues: window.issues }));
 
 // The tracker's window `window` (readSliceWindow's) opened at the owner's last typed message before its first label,
 // in the session whose call added it (find-owners-message.mjs), from the project at `root`'s transcripts, its config

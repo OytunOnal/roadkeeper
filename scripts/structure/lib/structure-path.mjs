@@ -2,6 +2,7 @@
 // Roadkeeper — a path from a structure file read as the structure's readers read it, and a value quoted in their
 // messages: what structure-model.mjs and dependency-rules.mjs share. Every value is taken only if it is a string.
 
+import { toSlashes } from "../../_text.mjs";
 import { MAX_DEPTH } from "./path-match.mjs";
 
 // a path is the repository's own, as the tools print it from the root: no leading `/`, no `.`/`..` or empty segment,
@@ -21,7 +22,7 @@ export const shown = (s) => { const t = String(s).replace(/`/g, "'"); return t.l
 // { path, why: null }, or { path: null, why } saying what it is not.
 export function structurePath(v) {
   if (typeof v !== "string") return { path: null, why: "is not a string" };
-  let p = v.replace(/\\/g, "/");
+  let p = toSlashes(v);
   let end = p.length;
   while (end > 0 && p[end - 1] === "/") end--;
   p = p.slice(0, end);

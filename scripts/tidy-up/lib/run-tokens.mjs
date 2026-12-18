@@ -9,6 +9,7 @@
 import { findLatestMatchingSession, findToolCalls, listAgentsWrittenSince, listSessionsWrittenSince, readEntriesIn }
   from "../../transcripts/transcripts.mjs";
 import { isPlainObject } from "../../_shape.mjs";
+import { toSlashes } from "../../_text.mjs";
 
 // the usage fields summed, as Claude Code's transcripts name them: input, cache writes, cache reads, output
 const USAGE_FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"];
@@ -17,7 +18,7 @@ const WRITING_TOOLS = ["Write", "Edit"]; // the tools whose call writes the file
 // Whether a tool call writes the file at `recordPath`, the record's path from the root.
 function isRecordWrite(call, recordPath) {
   const isWriting = WRITING_TOOLS.includes(call.name);
-  const path = isWriting && typeof call.input?.file_path === "string" ? call.input.file_path.replaceAll("\\", "/") : "";
+  const path = isWriting && typeof call.input?.file_path === "string" ? toSlashes(call.input.file_path) : "";
   return path === recordPath || path.endsWith(`/${recordPath}`);
 }
 

@@ -29,10 +29,10 @@ const FRESH = "--fresh"; // the option running every base suite, its suite recor
 // named test file neither holds. `run`: setUpTests's, with { hash, adapters }.
 function sideFiles(run, names) {
   const { root, hash, isTest, adapters } = run;
-  const { commitFiles, workingFiles, splitNamedFiles, fileName, workingFile } = adapters;
+  const { commitFiles, workingFiles, splitNamedFiles, toSlashesWithoutLeadingDots, workingFile } = adapters;
   const atBase = commitFiles(root, hash);
   if (!names.length) return { base: atBase.filter(isTest), today: workingFiles(root).filter(isTest), notTests: [], fault: null };
-  const { tests, notTests, fault } = splitNamedFiles(run, [...new Set(names.map(fileName))], "same-cases");
+  const { tests, notTests, fault } = splitNamedFiles(run, [...new Set(names.map(toSlashesWithoutLeadingDots))], "same-cases");
   const held = new Set(atBase);
   const base = tests.filter((f) => held.has(f));
   const today = tests.map((f) => workingFile(root, f)).filter(Boolean);
@@ -101,11 +101,11 @@ async function compareTrees({ setup, recordedEdges, trees, files, fresh, scratch
 async function runTodayRecording(run, tested, say) {
   const { root, commands, trees, scratch, suites, adapters } = run;
   const { testedTree, runTreeCases, pathJoin, writeSuiteRecords, formatUnwrittenLine } = adapters;
-  const today = await runTreeCases({ ...run, files: suites, results: pathJoin(scratch.results, "today"), beforeTestsRan: true }, say);
-  if (tested !== testedTree(root, commands.install)) { say(`${TODAY_LABEL}: no suite record written: the tree changed during the run`); return today; }
-  const unwritten = writeSuiteRecords(trees.main, tested, { cases: today, suites });
+  const { cases, seconds } = await runTreeCases({ ...run, files: suites, results: pathJoin(scratch.results, "today"), beforeTestsRan: true }, say);
+  if (tested !== testedTree(root, commands.install)) { say(`${TODAY_LABEL}: no suite record written: the tree changed during the run`); return cases; }
+  const unwritten = writeSuiteRecords(trees.main, tested, { cases, suites, seconds });
   if (unwritten) say(formatUnwrittenLine(unwritten, TODAY_LABEL));
-  return today;
+  return cases;
 }
 
 // The base as recorded-base.mjs reads it, from splitBase's `run`: the base's test files, the suites named
@@ -135,8 +135,8 @@ function splitBase(run, say) {
 async function runBaseRecording(run, split, say) {
   if (!split.run.length) return split.read;
   const { runTreeCases, pathJoin, writeSuiteRecords, formatUnwrittenLine } = run.adapters;
-  const ran = await runTreeCases({ ...run, files: split.run, results: pathJoin(run.scratch.results, "base"), beforeTestsRan: true }, say);
-  const unwritten = writeSuiteRecords(run.trees.main, run.trees.base, { cases: ran, suites: split.run });
+  const { cases, seconds } = await runTreeCases({ ...run, files: split.run, results: pathJoin(run.scratch.results, "base"), beforeTestsRan: true }, say);
+  const unwritten = writeSuiteRecords(run.trees.main, run.trees.base, { cases, suites: split.run, seconds });
   if (unwritten) say(formatUnwrittenLine(unwritten, BASE_LABEL));
-  return [...split.read, ...ran];
+  return [...split.read, ...cases];
 }

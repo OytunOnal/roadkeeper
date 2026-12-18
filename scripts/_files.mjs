@@ -1,5 +1,6 @@
 // @level infrastructure
-// Roadkeeper — reading and writing files safely: the plain-directory test, the docs/roadkeeper folder, the plain-file read,
+// Roadkeeper — reading and writing files safely: the plain-directory test, the docs/roadkeeper folder, the plain-file read
+// (with no link on the way from a root, or not),
 // the read of a file a command was given, the inside-the-root test and the whole-file write; a path's real path, whether anything lies at it, its path from a root
 // it lies in, and whether a link lies on the way to it.
 //
@@ -70,6 +71,9 @@ export function readPlainFile(path, cap) {
     return readFileSync(path, "utf8").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   } catch { return null; }
 }
+
+// The text of the file at `path` inside `root` (readPlainFile's), or null when a link lies on the way from the root.
+export const readPlainFileInside = (root, path, cap) => (noLinkOnTheWay(root, path) ? readPlainFile(path, cap) : null);
 
 // Why the file at `file` a command was given cannot be read, the fix first, `noun` naming it ("a run record") and
 // `shown` the path as given; null when it lies inside `root`, with no link on the way, a plain file of at most `cap` bytes.

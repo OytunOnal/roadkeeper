@@ -41,7 +41,7 @@ Call `brainstorm` on the idea. It writes `docs/roadkeeper/one-pager.md` and `doc
 
 ### 4. Plan
 
-1. Add Roadkeeper's labels: `active`, `mock-green`, `real-green`, `waiting-on-you`, `major`, `internal`, `polish`.
+1. Add Roadkeeper's labels: `active`, `mock-green`, `real-green`, `retro`, `waiting-on-you`, `major`, `internal`, `polish`.
 2. Group the slices into milestones and order them by `${CLAUDE_PLUGIN_ROOT}/skills/steward/references/versions.md`.
 3. Open one issue per slice on its milestone (`road`, An issue's title, Summary and bet), labelled `enhancement` or `bug`, and `major`, `internal` or `polish` where that file's Numbers say.
 4. The walking skeleton is the thinnest end-to-end path, deployed to its launch shape, with the design wired in, the structure declared (`${CLAUDE_PLUGIN_ROOT}/skills/slice/references/structure.md`), Roadkeeper's tools set up (`${CLAUDE_PLUGIN_ROOT}/skills/slice/references/project-tools.md`) and the non-negotiables as symptom checks.
